@@ -1,4 +1,4 @@
-"""Local hands-free wake word listener ('Hey Naitou') using faster-whisper tiny."""
+"""Local hands-free wake word listener ('Hey Naitou') with adaptive mic sensitivity."""
 
 from __future__ import annotations
 
@@ -21,15 +21,25 @@ _NAITOU_ALIASES = (
     "nieto",
     "nayto",
     "neito",
+    "naitu",
+    "natu",
+    "naido",
+    "nido",
+    "neato",
+    "nate",
+    "nait",
     "night to",
     "night two",
     "knight to",
     "knight two",
     "night oh",
     "night o",
+    "night you",
+    "knight",
+    "night",
 )
 
-_GREETINGS = ("hey", "hi", "hay", "a", "eh", "oy", "uy", "ok", "okay")
+_GREETINGS = ("hey", "hi", "hay", "a", "eh", "oy", "uy", "ok", "okay", "he", "ey")
 
 
 def play_wake_chime() -> None:
@@ -38,7 +48,6 @@ def play_wake_chime() -> None:
     dur = 0.24
     t = np.linspace(0.0, dur, int(sr * dur), dtype=np.float32)
 
-    # First tone (0..0.11s): 660 Hz, second tone (0.09..0.24s): 990 Hz + harmonic
     env1 = np.exp(-((t - 0.04) / 0.045) ** 2) * (t < 0.14)
     env2 = np.exp(-((t - 0.14) / 0.055) ** 2) * (t >= 0.07)
     sig = (
@@ -55,6 +64,15 @@ def play_wake_chime() -> None:
 def _clean_words(text: str) -> list[str]:
     cleaned = re.sub(r"[^a-z0-9\s]", " ", text.lower())
     return [w for w in cleaned.split() if w]
+
+
+def _normalize_audio(audio: np.ndarray) -> np.ndarray:
+    """Boost quiet distant mic audio cleanly without amplifying silence."""
+    peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
+    if peak < 1e-4:
+        return audio
+    gain = min(14.0, 0.85 / peak)
+    return np.clip(audio * gain, -1.0, 1.0).astype(np.float32)
 
 
 def extract_wake_command(text: str, wake_word: str = "hey naitou") -> tuple[bool, str]:
@@ -75,8 +93,7 @@ def extract_wake_command(text: str, wake_word: str = "hey naitou") -> tuple[bool
     # 1. Exact substring match
     idx = joined.find(target)
     if idx != -1:
-        after = joined[idx + len(target) :].strip()
-        return True, after
+        return True, joined[idx + len(target) :].strip()
 
     # 2. Phonetic alias match when wake word includes "naitou"
     if "naitou" in target:
@@ -86,17 +103,21 @@ def extract_wake_command(text: str, wake_word: str = "hey naitou") -> tuple[bool
                 pos = joined.find(phrase)
                 if pos != -1:
                     return True, joined[pos + len(phrase) :].strip()
+        # Standalone clear "naitou" / "naito" when user speaks it directly
+        for direct in ("naitou", "naito", "nayto", "neito"):
+            if direct in words:
+                i = words.index(direct)
+                return True, " ".join(words[i + 1 :]).strip()
 
-    # 3. Fuzzy window match for any custom wake word (e.g. "hey tala", "hey jarvis")
+    # 3. Fuzzy window match for any custom wake word
     target_parts = target.split()
     tlen = len(target_parts)
     for win in range(max(1, tlen - 1), tlen + 2):
         for i in range(0, max(0, len(words) - win + 1)):
             cand = " ".join(words[i : i + win])
             ratio = difflib.SequenceMatcher(None, cand, target).ratio()
-            if ratio >= 0.78:
-                after = " ".join(words[i + win :]).strip()
-                return True, after
+            if ratio >= 0.74:
+                return True, " ".join(words[i + win :]).strip()
 
     return False, ""
 
@@ -107,14 +128,17 @@ class WakeWordListener:
     def __init__(
         self,
         wake_word: str = "hey naitou",
+        model_size: str = "base",
         on_wake: Callable[[str], None] | None = None,
         on_status: Callable[[str], None] | None = None,
-        speech_threshold: float = 0.015,
+        speech_threshold: float = 0.005,
     ):
         self.wake_word = wake_word
+        self.model_size = model_size
         self.on_wake = on_wake
         self.on_status = on_status
-        self.speech_threshold = speech_threshold
+        self.base_threshold = max(0.002, speech_threshold)
+        self.speech_threshold = self.base_threshold
 
         self._stop = threading.Event()
         self._paused = threading.Event()
@@ -144,6 +168,23 @@ class WakeWordListener:
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=2.0)
 
+    def _calibrate_noise_floor(self) -> None:
+        """Measure 0.45s of room noise so threshold adapts to the user's mic."""
+        samples: list[float] = []
+        try:
+            with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=1024) as s:
+                for _ in range(7):
+                    if self._stop.is_set():
+                        return
+                    data, _ = s.read(1024)
+                    samples.append(float(np.sqrt(np.mean(data ** 2))))
+        except Exception:
+            return
+        if samples:
+            ambient = float(np.median(samples))
+            # Stay sensitive even from across the desk, but above steady fan/AC hum
+            self.speech_threshold = max(self.base_threshold, min(0.018, ambient * 2.4 + 0.002))
+
     def _load_model(self):
         if self._model is not None:
             return self._model
@@ -151,7 +192,7 @@ class WakeWordListener:
 
         if self.on_status:
             self.on_status("loading")
-        self._model = WhisperModel("tiny", device="cpu", compute_type="int8")
+        self._model = WhisperModel(self.model_size, device="cpu", compute_type="int8")
         if self.on_status:
             self.on_status("ready")
         return self._model
@@ -164,6 +205,8 @@ class WakeWordListener:
                 self.on_status(f"error: {e}")
             return
 
+        self._calibrate_noise_floor()
+
         while not self._stop.is_set():
             if self._paused.is_set():
                 time.sleep(0.1)
@@ -173,13 +216,14 @@ class WakeWordListener:
             if audio is None or self._stop.is_set() or self._paused.is_set():
                 continue
 
+            boosted = _normalize_audio(audio)
             try:
                 segments, _ = model.transcribe(
-                    audio,
+                    boosted,
                     beam_size=1,
                     best_of=1,
                     vad_filter=False,
-                    initial_prompt=f"{self.wake_word}, Naitou.",
+                    initial_prompt=f"{self.wake_word}, Hey Naitou, Naitou.",
                 )
                 text = " ".join(seg.text for seg in segments).strip()
             except Exception:
@@ -196,7 +240,7 @@ class WakeWordListener:
                     self.on_wake(remainder)
 
     def _capture_short_utterance(self) -> np.ndarray | None:
-        """Wait for a short speech burst (0.3s..3.5s) with low CPU usage."""
+        """Wait for a short speech burst (0.25s..4.0s) with generous pre-roll."""
         frames: list[np.ndarray] = []
         pre_roll: list[np.ndarray] = []
         speaking = False
@@ -216,7 +260,7 @@ class WakeWordListener:
 
             if not speaking:
                 pre_roll.append(chunk)
-                if len(pre_roll) > 6:  # ~0.38s pre-roll
+                if len(pre_roll) > 11:  # ~0.70s pre-roll so "Hey" is never clipped
                     pre_roll.pop(0)
                 if rms >= self.speech_threshold:
                     speaking = True
@@ -226,9 +270,9 @@ class WakeWordListener:
                     pre_roll.clear()
             else:
                 frames.append(chunk)
-                if rms >= self.speech_threshold:
+                if rms >= self.speech_threshold * 0.8:
                     last_voice = now
-                if (now - last_voice >= 0.55) or (now - speech_start >= 3.5):
+                if (now - last_voice >= 0.65) or (now - speech_start >= 4.0):
                     done.set()
 
         try:

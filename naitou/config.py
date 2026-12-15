@@ -45,10 +45,16 @@ class Settings:
     tts_voice: str = field(default_factory=lambda: _get("TTS_VOICE", "fil-PH-AngeloNeural"))
     tts_rate: str = field(default_factory=lambda: _get("TTS_RATE", "+5%"))
     tts_effect: str = field(default_factory=lambda: _get("TTS_EFFECT", "cyber").lower())
+    sfx_enabled: bool = field(
+        default_factory=lambda: _get("SFX_ENABLED", "true").lower() in ("1", "true", "yes", "on")
+    )
+    hotkey: str = field(default_factory=lambda: _get("HOTKEY", "alt+n").lower())
     wake_word: str = field(default_factory=lambda: _get("WAKE_WORD", "hey naitou"))
     wake_word_enabled: bool = field(
         default_factory=lambda: _get("WAKE_WORD_ENABLED", "true").lower() in ("1", "true", "yes", "on")
     )
+    wake_model: str = field(default_factory=lambda: _get("WAKE_MODEL", "base"))
+    mic_sensitivity: float = field(default_factory=lambda: float(_get("MIC_SENSITIVITY", "0.005") or "0.005"))
     projects_dir: str = field(
         default_factory=lambda: _get("PROJECTS_DIR", str(PROJECT_ROOT.parent))
     )

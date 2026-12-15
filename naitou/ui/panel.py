@@ -22,16 +22,30 @@ from PySide6.QtWidgets import (
 
 from naitou.brain import Brain, NoProviderAvailable
 from naitou.config import Settings
+from naitou.memory import MemoryStore
 from naitou.tools import (
     CodingResult,
     PendingCodingTask,
+    analyze_screen,
+    capture_screen_png,
     execute_action,
     is_cancel,
     is_confirm,
     parse_action,
     run_coding_agent,
 )
-from naitou.voice import Speaker, STTError, Transcriber, WakeWordListener, record_utterance
+from naitou.voice import (
+    Speaker,
+    STTError,
+    Transcriber,
+    WakeWordListener,
+    play_done_chime,
+    play_error_tone,
+    play_reminder_alarm,
+    play_think_blip,
+    play_wake_chime,
+    record_utterance,
+)
 
 
 STATE_LABELS = {
@@ -93,9 +107,10 @@ class _ListenWorker(QThread):
     no_speech = Signal()
     failed = Signal(str)
 
-    def __init__(self, transcriber: Transcriber):
+    def __init__(self, transcriber: Transcriber, speech_threshold: float = 0.005):
         super().__init__()
         self.transcriber = transcriber
+        self.speech_threshold = speech_threshold
         self._stop = threading.Event()
 
     def stop_recording(self) -> None:
@@ -106,6 +121,7 @@ class _ListenWorker(QThread):
             wav = record_utterance(
                 on_level=lambda lv: self.level.emit(lv),
                 stop_event=self._stop,
+                speech_threshold=self.speech_threshold,
             )
             if not wav:
                 self.no_speech.emit()
@@ -154,16 +170,32 @@ class _CodingWorker(QThread):
         self.finished_coding.emit(res)
 
 
+class _VisionWorker(QThread):
+    finished_vision = Signal(str)
+
+    def __init__(self, png_bytes: bytes, question: str, cfg: Settings):
+        super().__init__()
+        self.png_bytes = png_bytes
+        self.question = question
+        self.cfg = cfg
+
+    def run(self) -> None:
+        answer = analyze_screen(self.png_bytes, self.question, self.cfg)
+        self.finished_vision.emit(answer)
+
+
 class ChatPanel(QWidget):
     state_changed = Signal(str)
     audio_level = Signal(float)
     bot_replied = Signal()
+    notify_requested = Signal(str, str)
     _wake_triggered = Signal(str)
 
-    def __init__(self, brain: Brain, cfg: Settings):
+    def __init__(self, brain: Brain, cfg: Settings, memory: MemoryStore | None = None):
         super().__init__()
         self.brain = brain
         self.cfg = cfg
+        self.memory = memory
         self.theme_color = cfg.orb_color
         self.tts_enabled = cfg.tts_enabled
         self.wake_enabled = cfg.wake_word_enabled
@@ -173,12 +205,16 @@ class ChatPanel(QWidget):
         self._listen_worker: _ListenWorker | None = None
         self._speak_worker: _SpeakWorker | None = None
         self._coding_worker: _CodingWorker | None = None
+        self._vision_worker: _VisionWorker | None = None
         self._pending_coding: PendingCodingTask | None = None
+        self._reminder_timers: list[QTimer] = []
         self._me_bubbles: list[QLabel] = []
 
         self._wake_triggered.connect(self._on_wake_triggered)
         self._wake = WakeWordListener(
             wake_word=cfg.wake_word,
+            model_size=cfg.wake_model,
+            speech_threshold=cfg.mic_sensitivity,
             on_wake=lambda rem: self._wake_triggered.emit(rem),
         )
 
@@ -491,6 +527,8 @@ class ChatPanel(QWidget):
         self._worker.finished_reply.connect(self._on_reply)
         self._worker.failed.connect(self._on_error)
         self._worker.start()
+        if self.cfg.sfx_enabled:
+            play_think_blip()
 
     def _start_coding(self, pending: PendingCodingTask) -> None:
         label = "Codex CLI" if "codex" in pending.agent else "Claude Code"
@@ -511,14 +549,61 @@ class ChatPanel(QWidget):
 
         label = "Codex CLI" if res.agent == "codex" else "Claude Code"
         if res.ok:
+            if self.cfg.sfx_enabled:
+                play_done_chime()
             self.add_message("bot", f"✅ Tapos na si **{label}** sa `{res.project}`:\n\n{res.output}", label)
             spoken = f"Tapos na {self.cfg.user_title}! Natapos na ni {label} ang task sa project na {res.project}."
         else:
+            if self.cfg.sfx_enabled:
+                play_error_tone()
             self.add_message("err", res.output, label)
             spoken = f"May problema sa {label}, {self.cfg.user_title}. Tingnan mo sa chat ang detalye."
 
         self.bot_replied.emit()
         self._speak(spoken)
+
+    def _schedule_reminder(self, seconds: float, message: str) -> None:
+        timer = QTimer(self)
+        timer.setSingleShot(True)
+
+        def _fire() -> None:
+            if timer in self._reminder_timers:
+                self._reminder_timers.remove(timer)
+            if self.cfg.sfx_enabled:
+                play_reminder_alarm()
+            alert_text = f"⏰ **Paalala ({self.cfg.user_title}):** {message}"
+            self.add_message("bot", alert_text, "reminder")
+            self.bot_replied.emit()
+            self.notify_requested.emit(f"{self.cfg.assistant_name} Reminder", message)
+            self._speak(f"{self.cfg.user_title}, paalala lang: {message}")
+
+        timer.timeout.connect(_fire)
+        timer.start(int(max(1.0, seconds) * 1000))
+        self._reminder_timers.append(timer)
+
+    def _start_vision(self, question: str) -> None:
+        self._inp.setEnabled(False)
+        self._btn_send.setEnabled(False)
+        self._set_state("thinking")
+        try:
+            png = capture_screen_png()
+        except Exception as e:
+            self._on_error(f"Screen capture failed: {e}")
+            return
+        self._vision_worker = _VisionWorker(png, question, self.cfg)
+        self._vision_worker.finished_vision.connect(self._on_vision_done)
+        self._vision_worker.start()
+
+    def _on_vision_done(self, answer: str) -> None:
+        self._inp.setEnabled(True)
+        self._btn_send.setEnabled(True)
+        if self.isVisible():
+            self._inp.setFocus()
+        if self.cfg.sfx_enabled:
+            play_done_chime()
+        self.add_message("bot", f"👁️ {answer}", "screen vision")
+        self.bot_replied.emit()
+        self._speak(answer)
 
     def _on_reply(self, reply) -> None:
         meta = reply.provider + (" · switched" if reply.errors else "")
@@ -530,21 +615,32 @@ class ChatPanel(QWidget):
             self._inp.setFocus()
 
         if action is not None:
-            tool_msg, pending = execute_action(action, self.cfg)
-            if pending is not None:
+            outcome = execute_action(action, self.cfg, memory=self.memory)
+            if outcome.memory_changed:
+                self.brain.refresh_system_prompt()
+
+            if outcome.pending_coding is not None:
                 if self.cfg.coding_confirm:
-                    self._pending_coding = pending
-                    self.add_message("bot", tool_msg, meta)
+                    self._pending_coding = outcome.pending_coding
+                    self.add_message("bot", outcome.message, meta)
                     self.bot_replied.emit()
-                    self._speak(tool_msg)
+                    self._speak(outcome.message)
                 else:
-                    self._start_coding(pending)
+                    self._start_coding(outcome.pending_coding)
                 return
 
-            display = f"{clean_text}\n\n⚙️ {tool_msg}" if clean_text else f"⚙️ {tool_msg}"
+            if outcome.vision is not None:
+                self.add_message("bot", outcome.message, f"{meta} · vision")
+                self._start_vision(outcome.vision.question)
+                return
+
+            if outcome.reminder is not None:
+                self._schedule_reminder(outcome.reminder.seconds, outcome.reminder.message)
+
+            display = f"{clean_text}\n\n⚙️ {outcome.message}" if clean_text else f"⚙️ {outcome.message}"
             self.add_message("bot", display, f"{meta} · {action.tool}")
             self.bot_replied.emit()
-            self._speak(clean_text or tool_msg)
+            self._speak(clean_text or outcome.message)
             return
 
         self.add_message("bot", clean_text, meta)
@@ -556,16 +652,28 @@ class ChatPanel(QWidget):
             not (self._listen_worker and self._listen_worker.isRunning())
             and not (self._worker and self._worker.isRunning())
             and not (self._coding_worker and self._coding_worker.isRunning())
+            and not (self._vision_worker and self._vision_worker.isRunning())
         ):
             self._set_state("idle")
 
     def _on_error(self, err: str) -> None:
+        if self.cfg.sfx_enabled:
+            play_error_tone()
         self.add_message("err", err)
         self._inp.setEnabled(True)
         self._btn_send.setEnabled(True)
         if self.isVisible():
             self._inp.setFocus()
         self._set_state("idle")
+
+    def trigger_hotkey_listen(self) -> None:
+        """Called when the global hotkey (e.g. Alt+N) is pressed."""
+        if self._listen_worker and self._listen_worker.isRunning():
+            self._listen_worker.stop_recording()
+            return
+        if self.cfg.sfx_enabled:
+            play_wake_chime(blocking=False)
+        self.toggle_listen()
 
     # ---- Voice (STT & TTS controls) ----
     def _toggle_tts(self) -> None:
@@ -591,7 +699,7 @@ class ChatPanel(QWidget):
             "QPushButton:hover { background: rgba(239,68,68,0.95); }"
         )
 
-        self._listen_worker = _ListenWorker(self.transcriber)
+        self._listen_worker = _ListenWorker(self.transcriber, speech_threshold=self.cfg.mic_sensitivity)
         self._listen_worker.level.connect(self.audio_level.emit)
         self._listen_worker.transcribing.connect(lambda: self._set_state("thinking"))
         self._listen_worker.finished_text.connect(self._on_heard)

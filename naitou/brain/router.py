@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from naitou.brain.base import Message, Provider, ProviderError, RateLimitError
 from naitou.config import Settings
+from naitou.memory import MemoryStore
 from naitou.persona import system_prompt
 
 
@@ -42,9 +43,12 @@ class NoProviderAvailable(Exception):
 
 
 class Brain:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, memory: MemoryStore | None = None):
         self.settings = settings
-        self.system = system_prompt(settings)
+        self.memory = memory
+        self.system = system_prompt(
+            settings, memory.format_for_prompt() if memory else ""
+        )
         self.history: list[Message] = []
         self.providers: list[Provider] = []
         self.load_errors: list[str] = []
@@ -78,6 +82,10 @@ class Brain:
 
     def reset(self) -> None:
         self.history.clear()
+
+    def refresh_system_prompt(self) -> None:
+        mem_text = self.memory.format_for_prompt() if self.memory else ""
+        self.system = system_prompt(self.settings, mem_text)
 
     # ---- main call ----
     def ask(self, text: str) -> Reply:

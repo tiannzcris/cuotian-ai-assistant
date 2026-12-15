@@ -18,10 +18,10 @@ CHANNELS = 1
 def record_utterance(
     on_level: Callable[[float], None] | None = None,
     stop_event: threading.Event | None = None,
-    silence_seconds: float = 1.35,
+    silence_seconds: float = 1.4,
     max_seconds: float = 20.0,
-    no_speech_timeout: float = 6.0,
-    speech_threshold: float = 0.015,
+    no_speech_timeout: float = 7.0,
+    speech_threshold: float = 0.005,
 ) -> bytes | None:
     """Record from the default mic until the user finishes speaking.
 
@@ -76,6 +76,9 @@ def record_utterance(
         return None
 
     audio = np.concatenate(frames, axis=0)
+    peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
+    if peak > 1e-4:
+        audio = np.clip(audio * min(12.0, 0.85 / peak), -1.0, 1.0)
     pcm16 = np.clip(audio * 32767.0, -32768, 32767).astype(np.int16)
 
     buf = io.BytesIO()

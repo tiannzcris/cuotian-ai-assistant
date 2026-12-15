@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "naitou"
-version = "1.0.0"
+version = "2.0.0"
 description = "Your own floating 3D voice AI assistant for Windows"
 readme = "README.md"
 license = { text = "MIT" }

@@ -1,7 +1,14 @@
 from naitou.voice.recorder import record_utterance
+from naitou.voice.sfx import (
+    play_done_chime,
+    play_error_tone,
+    play_reminder_alarm,
+    play_think_blip,
+    play_wake_chime,
+)
 from naitou.voice.stt import STTError, Transcriber
 from naitou.voice.tts import Speaker
-from naitou.voice.wake import WakeWordListener, extract_wake_command, play_wake_chime
+from naitou.voice.wake import WakeWordListener, extract_wake_command
 
 __all__ = [
     "STTError",
@@ -9,6 +16,10 @@ __all__ = [
     "Transcriber",
     "WakeWordListener",
     "extract_wake_command",
+    "play_done_chime",
+    "play_error_tone",
+    "play_reminder_alarm",
+    "play_think_blip",
     "play_wake_chime",
     "record_utterance",
 ]

@@ -57,24 +57,26 @@ def apply_voice_effect(samples: np.ndarray, sr: int, effect: str) -> np.ndarray:
     t = np.arange(len(x), dtype=np.float32) / float(sr)
 
     if effect == "cyber":
-        # Sleek Jarvis / holographic cyber AI voice (crystal clear + futuristic metallic edge)
-        x = _highpass(x, 160.0, sr)
-        # Dual short metallic comb resonance
-        res = _comb(x, 5.4, 0.28, sr)
-        res = _comb(res, 8.9, -0.18, sr)
-        # Subtle 68 Hz synthetic carrier shimmer
-        ring = res * (0.86 + 0.14 * np.sin(2.0 * np.pi * 68.0 * t))
-        # Subtle holographic micro-echo
-        out = _comb(ring, 42.0, 0.12, sr)
+        # Distinct futuristic Jarvis / holographic cyber-AI tone (noticeable yet crystal clear)
+        x = _highpass(x, 190.0, sr)
+        # Stronger dual short metallic tube/helmet comb resonance
+        res = _comb(x, 4.6, 0.42, sr)
+        res = _comb(res, 7.8, -0.32, sr)
+        res = _comb(res, 11.3, 0.22, sr)
+        # Subtle harmonic synth modulation (gives clear futuristic AI texture)
+        mod = 0.78 + 0.22 * np.sin(2.0 * np.pi * 112.0 * t)
+        ring = 0.68 * res + 0.32 * (res * mod)
+        # Crisp metallic micro-slapback (hologram room vibe)
+        out = _comb(ring, 28.0, 0.18, sr)
+        out = _comb(out, 54.0, 0.10, sr)
     elif effect == "robot":
-        # Heavier classic sci-fi robotic voice
-        x = _highpass(x, 200.0, sr)
-        res = _comb(x, 4.2, 0.45, sr)
-        res = _comb(res, 7.6, 0.32, sr)
-        ring = res * (0.65 + 0.35 * np.sin(2.0 * np.pi * 95.0 * t))
-        # Subtle digital quantization texture
-        ring = np.round(ring * 48.0) / 48.0
-        out = _comb(ring, 35.0, 0.16, sr)
+        # Heavy classic sci-fi robot / vocoder voice
+        x = _highpass(x, 220.0, sr)
+        res = _comb(x, 3.8, 0.55, sr)
+        res = _comb(res, 6.9, 0.42, sr)
+        ring = res * (0.52 + 0.48 * np.sin(2.0 * np.pi * 96.0 * t))
+        ring = np.round(ring * 32.0) / 32.0
+        out = _comb(ring, 32.0, 0.20, sr)
     else:
         return samples
 

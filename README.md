@@ -2,16 +2,18 @@
 
 **Your own voice AI assistant for Windows**, inspired by J.A.R.V.I.S. Free to use with free-tier AI providers, and it can get even smarter if you have paid plans.
 
-> Status: **v1.0.0** — All 5 phases complete! Floating 3D sun orb, voice STT/TTS, local `"Hey Naitou"` wake word, PC tools, and Claude Code / Codex CLI delegation.
+> Status: **v2.0.0** — Floating 3D sun orb, voice STT/TTS + cyber filter & sci-fi SFX, local `"Hey Naitou"` wake word, global hotkey (`Alt+N`), on-demand Screen Vision, long-term memory, PC/media controls, reminders, system tray + Start with Windows, and Claude Code / Codex CLI delegation.
 
 ## ✨ Features
 - 🔵 **Floating 3D Cyan Sun Orb**: always-on-top, 100% transparent OpenGL shader orb with live voice reactivity + glassy dark chat panel
-- 🧠 **Multi-provider brain** with Gemini, Groq, OpenRouter, OpenAI, and Anthropic
-- 🔁 **Auto-switch**: if one provider hits its free limit or fails, Naitou moves to the next one
-- 🎤 **Voice STT & Cyber TTS**: Groq `whisper-large-v3-turbo` (+ Gemini Audio fallback) & free `edge-tts` with customizable cyber/robot voice filter
-- 👂 **Hands-free local Wake Word**: say *"Hey Naitou"* anytime (100% local via `faster-whisper`, zero cloud API usage while waiting)
-- 🛠️ **PC Tools & Coding Agent Delegation**: open apps, search Google, check time/projects, or delegate coding tasks to **Claude Code** / **Codex CLI** (with safety confirmation)
-- 🆓 **Works 100% free** with free-tier providers. No subscription needed — optional Claude/Codex CLI for heavy coding tasks.
+- 🧠 **Multi-provider brain** with Gemini, Groq, OpenRouter, OpenAI, and Anthropic + **automatic fallback**
+- 🎤 **Voice STT & Cyber TTS + Sci-Fi SFX**: Groq `whisper-large-v3-turbo` (+ Gemini Audio fallback), free `edge-tts` with cyber/robot DSP voice filter, and synthesized futuristic sound effects
+- 👂 **Hands-free local Wake Word + Global Hotkey**: say *"Hey Naitou"* (adaptive mic sensitivity, 100% local `faster-whisper`) or press **`Alt+N`** from anywhere
+- 👁️ **On-Demand Screen Vision**: say *"tingnan mo 'tong error sa screen ko"* — only captures when explicitly asked, analyzed via Gemini Vision
+- 💾 **Long-Term Memory**: remembers your preferences, stack, and notes locally in `naitou_memory.json` (gitignored)
+- 🎛️ **PC Controls, Media, Reminders & System Tray**: volume, Spotify/YouTube play/pause/skip, battery/RAM/disk status, spoken timers/reminders, Windows tray icon, and optional **Start with Windows**
+- 🛠️ **Coding Agent Delegation**: pass heavy coding tasks to **Claude Code** or **Codex CLI** (with safety confirmation)
+- 🆓 **Works 100% free** with free-tier providers. No subscription needed.
 - 🇵🇭 **Taglish personality** (configurable: Taglish / Tagalog / English)
 - 🔑 **Bring your own keys**: your keys stay on your PC in `.env`
 

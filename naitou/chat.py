@@ -10,6 +10,7 @@ from rich.table import Table
 from naitou import __version__
 from naitou.brain import Brain, NoProviderAvailable
 from naitou.config import PROJECT_ROOT, settings
+from naitou.memory import MemoryStore
 from naitou.tools import (
     PendingCodingTask,
     execute_action,
@@ -61,7 +62,8 @@ def main() -> None:
             "at ilagay ang API key mo.[/yellow]"
         )
 
-    brain = Brain(settings)
+    memory = MemoryStore()
+    brain = Brain(settings, memory=memory)
     if not brain.providers:
         console.print("[red]Walang AI provider na may API key. Ayusin muna ang .env file.[/red]")
         for err in brain.load_errors:
@@ -153,10 +155,12 @@ def main() -> None:
         if clean_text:
             console.print(Markdown(clean_text))
         if action is not None:
-            tool_msg, pending = execute_action(action, settings)
-            if pending is not None:
-                pending_coding = pending
-            console.print(Markdown(f"⚙️ {tool_msg}"))
+            outcome = execute_action(action, settings, memory=memory)
+            if outcome.memory_changed:
+                brain.refresh_system_prompt()
+            if outcome.pending_coding is not None:
+                pending_coding = outcome.pending_coding
+            console.print(Markdown(f"⚙️ {outcome.message}"))
         console.print()
 
 

@@ -1,4 +1,4 @@
-"""Phase 2: Launches the transparent 3D cyan sun orb + glassy chat panel."""
+"""Naitou v2.0 desktop app: 3D cyan sun orb + chat panel + global hotkey + system tray."""
 
 from __future__ import annotations
 
@@ -10,8 +10,11 @@ from PySide6.QtWidgets import QApplication
 
 from naitou.brain import Brain
 from naitou.config import Settings, settings
+from naitou.memory import MemoryStore
+from naitou.ui.hotkey import GlobalHotkey
 from naitou.ui.orb import SunOrbWidget
 from naitou.ui.panel import ChatPanel
+from naitou.ui.tray import NaitouTray
 
 
 def run_orb(cfg: Settings | None = None) -> None:
@@ -24,14 +27,23 @@ def run_orb(cfg: Settings | None = None) -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
-    brain = Brain(cfg)
+    memory = MemoryStore()
+    brain = Brain(cfg, memory=memory)
     orb = SunOrbWidget(
         assistant_name=cfg.assistant_name,
         color=cfg.orb_color,
         wake_word=cfg.wake_word,
         wake_enabled=cfg.wake_word_enabled,
     )
-    panel = ChatPanel(brain=brain, cfg=cfg)
+    panel = ChatPanel(brain=brain, cfg=cfg, memory=memory)
+    tray = NaitouTray(
+        assistant_name=cfg.assistant_name,
+        color=cfg.orb_color,
+        hotkey=cfg.hotkey,
+        wake_word=cfg.wake_word,
+        wake_enabled=cfg.wake_word_enabled,
+    )
+    hotkey = GlobalHotkey(app, spec=cfg.hotkey)
 
     # Start orb on the right side of the primary screen
     screen = app.primaryScreen().availableGeometry()
@@ -40,7 +52,6 @@ def run_orb(cfg: Settings | None = None) -> None:
     def place_panel() -> None:
         sg = app.primaryScreen().availableGeometry()
         ox, oy = orb.x(), orb.y()
-        # Open to the left of the orb if there's room, otherwise to the right
         if ox - panel.width() + 10 >= sg.left():
             px = ox - panel.width() + 10
         else:
@@ -60,6 +71,13 @@ def run_orb(cfg: Settings | None = None) -> None:
             panel.activateWindow()
             panel._inp.setFocus()
 
+    def toggle_orb() -> None:
+        if orb.isVisible():
+            orb.hide()
+        else:
+            orb.show()
+            orb.raise_()
+
     def on_orb_moved(_pos: QPoint) -> None:
         if panel.isVisible():
             place_panel()
@@ -68,20 +86,41 @@ def run_orb(cfg: Settings | None = None) -> None:
         if not panel.isVisible():
             orb.set_unread(True)
 
+    def on_wake_toggled(enabled: bool) -> None:
+        orb.wake_enabled = enabled
+        tray.set_wake_checked(enabled)
+        panel.set_wake_enabled(enabled)
+
+    def on_color_changed(hex_color: str) -> None:
+        panel.set_theme_color(hex_color)
+        tray.set_color(hex_color)
+
     def on_quit() -> None:
+        hotkey.unregister()
+        tray.hide()
         panel.shutdown()
         app.quit()
 
     orb.clicked.connect(toggle_panel)
     orb.moved.connect(on_orb_moved)
-    orb.color_changed.connect(panel.set_theme_color)
-    orb.listen_requested.connect(panel.toggle_listen)
-    orb.wake_toggled.connect(panel.set_wake_enabled)
+    orb.color_changed.connect(on_color_changed)
+    orb.listen_requested.connect(panel.trigger_hotkey_listen)
+    orb.wake_toggled.connect(on_wake_toggled)
     orb.quit_requested.connect(on_quit)
+
+    tray.toggle_chat.connect(toggle_panel)
+    tray.toggle_orb.connect(toggle_orb)
+    tray.listen_now.connect(panel.trigger_hotkey_listen)
+    tray.wake_toggled.connect(on_wake_toggled)
+    tray.quit_requested.connect(on_quit)
+
+    hotkey.triggered.connect(panel.trigger_hotkey_listen)
 
     panel.state_changed.connect(orb.set_state)
     panel.audio_level.connect(orb.set_audio_level)
     panel.bot_replied.connect(on_bot_replied)
+    panel.notify_requested.connect(tray.notify)
 
+    tray.show()
     orb.show()
     sys.exit(app.exec())

@@ -1,5 +1,6 @@
-# Secrets - NEVER commit your real keys
+# Secrets & private local data - NEVER commit
 .env
+naitou_memory.json
 
 # Python
 __pycache__/
