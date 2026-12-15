@@ -1,0 +1,254 @@
+"""Local hands-free wake word listener ('Hey Naitou') using faster-whisper tiny."""
+
+from __future__ import annotations
+
+import difflib
+import re
+import threading
+import time
+from typing import Callable
+
+import numpy as np
+import sounddevice as sd
+
+SAMPLE_RATE = 16000
+
+# Common phonetic spellings Whisper produces for "Naitou"
+_NAITOU_ALIASES = (
+    "naitou",
+    "naito",
+    "nato",
+    "nieto",
+    "nayto",
+    "neito",
+    "night to",
+    "night two",
+    "knight to",
+    "knight two",
+    "night oh",
+    "night o",
+)
+
+_GREETINGS = ("hey", "hi", "hay", "a", "eh", "oy", "uy", "ok", "okay")
+
+
+def play_wake_chime() -> None:
+    """Play a short futuristic two-tone cyan activation chime."""
+    sr = 24000
+    dur = 0.24
+    t = np.linspace(0.0, dur, int(sr * dur), dtype=np.float32)
+
+    # First tone (0..0.11s): 660 Hz, second tone (0.09..0.24s): 990 Hz + harmonic
+    env1 = np.exp(-((t - 0.04) / 0.045) ** 2) * (t < 0.14)
+    env2 = np.exp(-((t - 0.14) / 0.055) ** 2) * (t >= 0.07)
+    sig = (
+        0.22 * env1 * (np.sin(2 * np.pi * 660 * t) + 0.3 * np.sin(2 * np.pi * 1320 * t))
+        + 0.26 * env2 * (np.sin(2 * np.pi * 990 * t) + 0.35 * np.sin(2 * np.pi * 1980 * t))
+    ).astype(np.float32)
+
+    try:
+        sd.play(sig, sr, blocking=True)
+    except Exception:
+        pass
+
+
+def _clean_words(text: str) -> list[str]:
+    cleaned = re.sub(r"[^a-z0-9\s]", " ", text.lower())
+    return [w for w in cleaned.split() if w]
+
+
+def extract_wake_command(text: str, wake_word: str = "hey naitou") -> tuple[bool, str]:
+    """Check if `text` contains the wake word.
+
+    Returns `(matched, remaining_command_text)`.
+    """
+    words = _clean_words(text)
+    if not words:
+        return False, ""
+
+    target = " ".join(_clean_words(wake_word))
+    if not target:
+        return False, ""
+
+    joined = " ".join(words)
+
+    # 1. Exact substring match
+    idx = joined.find(target)
+    if idx != -1:
+        after = joined[idx + len(target) :].strip()
+        return True, after
+
+    # 2. Phonetic alias match when wake word includes "naitou"
+    if "naitou" in target:
+        for alias in _NAITOU_ALIASES:
+            for g in _GREETINGS:
+                phrase = f"{g} {alias}"
+                pos = joined.find(phrase)
+                if pos != -1:
+                    return True, joined[pos + len(phrase) :].strip()
+
+    # 3. Fuzzy window match for any custom wake word (e.g. "hey tala", "hey jarvis")
+    target_parts = target.split()
+    tlen = len(target_parts)
+    for win in range(max(1, tlen - 1), tlen + 2):
+        for i in range(0, max(0, len(words) - win + 1)):
+            cand = " ".join(words[i : i + win])
+            ratio = difflib.SequenceMatcher(None, cand, target).ratio()
+            if ratio >= 0.78:
+                after = " ".join(words[i + win :]).strip()
+                return True, after
+
+    return False, ""
+
+
+class WakeWordListener:
+    """Listens locally on the mic for the wake word without using any cloud API."""
+
+    def __init__(
+        self,
+        wake_word: str = "hey naitou",
+        on_wake: Callable[[str], None] | None = None,
+        on_status: Callable[[str], None] | None = None,
+        speech_threshold: float = 0.015,
+    ):
+        self.wake_word = wake_word
+        self.on_wake = on_wake
+        self.on_status = on_status
+        self.speech_threshold = speech_threshold
+
+        self._stop = threading.Event()
+        self._paused = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._model = None
+
+    @property
+    def is_running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def pause(self) -> None:
+        self._paused.set()
+
+    def resume(self) -> None:
+        self._paused.clear()
+
+    def start(self) -> None:
+        if self.is_running:
+            return
+        self._stop.clear()
+        self._paused.clear()
+        self._thread = threading.Thread(target=self._loop, name="naitou-wake", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=2.0)
+
+    def _load_model(self):
+        if self._model is not None:
+            return self._model
+        from faster_whisper import WhisperModel
+
+        if self.on_status:
+            self.on_status("loading")
+        self._model = WhisperModel("tiny", device="cpu", compute_type="int8")
+        if self.on_status:
+            self.on_status("ready")
+        return self._model
+
+    def _loop(self) -> None:
+        try:
+            model = self._load_model()
+        except Exception as e:
+            if self.on_status:
+                self.on_status(f"error: {e}")
+            return
+
+        while not self._stop.is_set():
+            if self._paused.is_set():
+                time.sleep(0.1)
+                continue
+
+            audio = self._capture_short_utterance()
+            if audio is None or self._stop.is_set() or self._paused.is_set():
+                continue
+
+            try:
+                segments, _ = model.transcribe(
+                    audio,
+                    beam_size=1,
+                    best_of=1,
+                    vad_filter=False,
+                    initial_prompt=f"{self.wake_word}, Naitou.",
+                )
+                text = " ".join(seg.text for seg in segments).strip()
+            except Exception:
+                continue
+
+            if not text:
+                continue
+
+            matched, remainder = extract_wake_command(text, self.wake_word)
+            if matched and not self._paused.is_set() and not self._stop.is_set():
+                self.pause()
+                play_wake_chime()
+                if self.on_wake:
+                    self.on_wake(remainder)
+
+    def _capture_short_utterance(self) -> np.ndarray | None:
+        """Wait for a short speech burst (0.3s..3.5s) with low CPU usage."""
+        frames: list[np.ndarray] = []
+        pre_roll: list[np.ndarray] = []
+        speaking = False
+        last_voice = 0.0
+        speech_start = 0.0
+        done = threading.Event()
+
+        def callback(indata: np.ndarray, _frames: int, _ti, _status) -> None:
+            nonlocal speaking, last_voice, speech_start
+            if self._stop.is_set() or self._paused.is_set():
+                done.set()
+                return
+
+            chunk = indata[:, 0].copy()
+            rms = float(np.sqrt(np.mean(chunk ** 2)))
+            now = time.monotonic()
+
+            if not speaking:
+                pre_roll.append(chunk)
+                if len(pre_roll) > 6:  # ~0.38s pre-roll
+                    pre_roll.pop(0)
+                if rms >= self.speech_threshold:
+                    speaking = True
+                    speech_start = now
+                    last_voice = now
+                    frames.extend(pre_roll)
+                    pre_roll.clear()
+            else:
+                frames.append(chunk)
+                if rms >= self.speech_threshold:
+                    last_voice = now
+                if (now - last_voice >= 0.55) or (now - speech_start >= 3.5):
+                    done.set()
+
+        try:
+            with sd.InputStream(
+                samplerate=SAMPLE_RATE,
+                channels=1,
+                dtype="float32",
+                blocksize=1024,
+                callback=callback,
+            ):
+                while not done.is_set() and not self._stop.is_set() and not self._paused.is_set():
+                    done.wait(0.08)
+        except Exception:
+            time.sleep(0.5)
+            return None
+
+        if not speaking or not frames:
+            return None
+
+        audio = np.concatenate(frames)
+        if len(audio) < int(SAMPLE_RATE * 0.25):
+            return None
+        return audio.astype(np.float32)

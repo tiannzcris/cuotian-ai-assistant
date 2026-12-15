@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "naitou"
+version = "1.0.0"
+description = "Your own floating 3D voice AI assistant for Windows"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "python-dotenv>=1.0",
+    "rich>=13.7",
+    "google-genai>=1.0",
+    "openai>=1.40",
+    "anthropic>=0.34",
+    "PySide6-Essentials>=6.7",
+    "sounddevice>=0.4.6",
+    "numpy>=1.26",
+    "edge-tts>=6.1.12",
+    "miniaudio>=1.61",
+    "faster-whisper>=1.1.0",
+]
+
+[project.scripts]
+naitou = "naitou.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["naitou*"]
