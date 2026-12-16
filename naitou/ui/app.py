@@ -34,6 +34,7 @@ def run_orb(cfg: Settings | None = None) -> None:
         color=cfg.orb_color,
         wake_word=cfg.wake_word,
         wake_enabled=cfg.wake_word_enabled,
+        speaker_lock=cfg.speaker_lock,
     )
     panel = ChatPanel(brain=brain, cfg=cfg, memory=memory)
     tray = NaitouTray(
@@ -101,11 +102,17 @@ def run_orb(cfg: Settings | None = None) -> None:
         panel.shutdown()
         app.quit()
 
+    def on_guest_mode_changed(enabled: bool) -> None:
+        orb.guest_mode = enabled
+
     orb.clicked.connect(toggle_panel)
     orb.moved.connect(on_orb_moved)
     orb.color_changed.connect(on_color_changed)
     orb.listen_requested.connect(panel.trigger_hotkey_listen)
     orb.wake_toggled.connect(on_wake_toggled)
+    orb.enroll_requested.connect(panel.start_voice_enrollment)
+    orb.speaker_lock_toggled.connect(panel.set_speaker_lock)
+    orb.guest_mode_toggled.connect(panel.set_guest_mode)
     orb.quit_requested.connect(on_quit)
 
     tray.toggle_chat.connect(toggle_panel)
@@ -120,6 +127,14 @@ def run_orb(cfg: Settings | None = None) -> None:
     panel.audio_level.connect(orb.set_audio_level)
     panel.bot_replied.connect(on_bot_replied)
     panel.notify_requested.connect(tray.notify)
+    panel.guest_mode_changed.connect(on_guest_mode_changed)
+
+    if not hotkey.registered:
+        panel.add_message(
+            "err",
+            f"Hindi ma-register ang hotkey na {cfg.hotkey.upper()} (baka gamit na ng ibang app). "
+            "Palitan ang HOTKEY sa .env, hal. HOTKEY=ctrl+alt+n",
+        )
 
     tray.show()
     orb.show()

@@ -34,11 +34,15 @@ from naitou.tools import (
     parse_action,
     run_coding_agent,
 )
+from naitou.tools.shortcuts import ShortcutStore, run_shortcut_steps
 from naitou.voice import (
     Speaker,
     STTError,
     Transcriber,
+    VoiceprintStore,
     WakeWordListener,
+    is_guest_disable_phrase,
+    is_guest_enable_phrase,
     play_done_chime,
     play_error_tone,
     play_reminder_alarm,
@@ -104,13 +108,22 @@ class _ListenWorker(QThread):
     level = Signal(float)
     transcribing = Signal()
     finished_text = Signal(str)
+    ignored_speaker = Signal(float)
     no_speech = Signal()
     failed = Signal(str)
 
-    def __init__(self, transcriber: Transcriber, speech_threshold: float = 0.005):
+    def __init__(
+        self,
+        transcriber: Transcriber,
+        speech_threshold: float = 0.010,
+        voiceprint: VoiceprintStore | None = None,
+        verify_owner: bool = False,
+    ):
         super().__init__()
         self.transcriber = transcriber
         self.speech_threshold = speech_threshold
+        self.voiceprint = voiceprint
+        self.verify_owner = verify_owner
         self._stop = threading.Event()
 
     def stop_recording(self) -> None:
@@ -126,6 +139,11 @@ class _ListenWorker(QThread):
             if not wav:
                 self.no_speech.emit()
                 return
+            if self.verify_owner and self.voiceprint and self.voiceprint.has_voiceprint:
+                is_owner, score = self.voiceprint.verify_wav(wav)
+                if not is_owner:
+                    self.ignored_speaker.emit(score)
+                    return
             self.transcribing.emit()
             text = self.transcriber.transcribe(wav)
             if text:
@@ -136,6 +154,32 @@ class _ListenWorker(QThread):
             self.failed.emit(str(e))
         except Exception as e:
             self.failed.emit(f"Mic / STT error: {e}")
+
+
+class _EnrollWorker(QThread):
+    level = Signal(float)
+    finished_enroll = Signal(bool, int)
+
+    def __init__(self, voiceprint: VoiceprintStore, speech_threshold: float = 0.010):
+        super().__init__()
+        self.voiceprint = voiceprint
+        self.speech_threshold = speech_threshold
+        self._stop = threading.Event()
+
+    def run(self) -> None:
+        wav = record_utterance(
+            on_level=lambda lv: self.level.emit(lv),
+            stop_event=self._stop,
+            silence_seconds=1.6,
+            max_seconds=10.0,
+            no_speech_timeout=8.0,
+            speech_threshold=self.speech_threshold,
+        )
+        if not wav:
+            self.finished_enroll.emit(False, self.voiceprint.profile_count)
+            return
+        ok = self.voiceprint.enroll_wav(wav, label="mic")
+        self.finished_enroll.emit(ok, self.voiceprint.profile_count)
 
 
 class _SpeakWorker(QThread):
@@ -189,6 +233,7 @@ class ChatPanel(QWidget):
     audio_level = Signal(float)
     bot_replied = Signal()
     notify_requested = Signal(str, str)
+    guest_mode_changed = Signal(bool)
     _wake_triggered = Signal(str)
 
     def __init__(self, brain: Brain, cfg: Settings, memory: MemoryStore | None = None):
@@ -199,15 +244,23 @@ class ChatPanel(QWidget):
         self.theme_color = cfg.orb_color
         self.tts_enabled = cfg.tts_enabled
         self.wake_enabled = cfg.wake_word_enabled
+        self.speaker_lock = cfg.speaker_lock
+        self.guest_mode = False
         self.transcriber = Transcriber(cfg)
         self.speaker = Speaker(voice=cfg.tts_voice, rate=cfg.tts_rate, effect=cfg.tts_effect)
+        self.shortcuts = ShortcutStore()
+        self.voiceprint = VoiceprintStore(threshold=cfg.speaker_threshold)
         self._worker: _AskWorker | None = None
         self._listen_worker: _ListenWorker | None = None
+        self._enroll_worker: _EnrollWorker | None = None
         self._speak_worker: _SpeakWorker | None = None
         self._coding_worker: _CodingWorker | None = None
         self._vision_worker: _VisionWorker | None = None
         self._pending_coding: PendingCodingTask | None = None
         self._reminder_timers: list[QTimer] = []
+        self._guest_timer = QTimer(self)
+        self._guest_timer.setSingleShot(True)
+        self._guest_timer.timeout.connect(self._on_guest_timeout)
         self._me_bubbles: list[QLabel] = []
 
         self._wake_triggered.connect(self._on_wake_triggered)
@@ -215,6 +268,7 @@ class ChatPanel(QWidget):
             wake_word=cfg.wake_word,
             model_size=cfg.wake_model,
             speech_threshold=cfg.mic_sensitivity,
+            clap_wake=cfg.clap_wake,
             on_wake=lambda rem: self._wake_triggered.emit(rem),
         )
 
@@ -518,6 +572,37 @@ class ChatPanel(QWidget):
                 self._speak(msg)
                 return
 
+        # Guest mode voice commands ("kausapin mo din tong kaibigan ko" / "ako na ulit")
+        if is_guest_enable_phrase(text):
+            self.add_message("me", text)
+            self.set_guest_mode(True)
+            msg = f"Sige {self.cfg.user_title}, naka-Guest Mode na ako! Puwede nang magsalita ang kasama mo."
+            self.add_message("bot", msg, "guest mode ON")
+            self._speak(msg)
+            return
+        if is_guest_disable_phrase(text):
+            self.add_message("me", text)
+            self.set_guest_mode(False)
+            msg = f"Copy {self.cfg.user_title}, balik na sa Solo Mode. Ikaw na lang ulit ang pakikinggan ko."
+            self.add_message("bot", msg, "speaker lock ON")
+            self._speak(msg)
+            return
+
+        # Instant Vocal Shortcuts (codewords -> 0ms AI latency!)
+        self.shortcuts.load()
+        sc = self.shortcuts.match(text)
+        if sc is not None:
+            self.add_message("me", text)
+            results = run_shortcut_steps(sc.steps, self.cfg)
+            if self.cfg.sfx_enabled:
+                play_done_chime()
+            details = "\n".join(f"⚡ {r}" for r in results) if results else ""
+            display = f"{sc.reply}\n\n{details}".strip()
+            self.add_message("bot", display, f'shortcut · "{sc.phrase}"')
+            self.bot_replied.emit()
+            self._speak(sc.reply)
+            return
+
         self.add_message("me", text)
         self._inp.setEnabled(False)
         self._btn_send.setEnabled(False)
@@ -699,13 +784,82 @@ class ChatPanel(QWidget):
             "QPushButton:hover { background: rgba(239,68,68,0.95); }"
         )
 
-        self._listen_worker = _ListenWorker(self.transcriber, speech_threshold=self.cfg.mic_sensitivity)
+        verify = self.speaker_lock and not self.guest_mode and self.voiceprint.has_voiceprint
+        self._listen_worker = _ListenWorker(
+            self.transcriber,
+            speech_threshold=self.cfg.mic_sensitivity,
+            voiceprint=self.voiceprint,
+            verify_owner=verify,
+        )
         self._listen_worker.level.connect(self.audio_level.emit)
         self._listen_worker.transcribing.connect(lambda: self._set_state("thinking"))
         self._listen_worker.finished_text.connect(self._on_heard)
+        self._listen_worker.ignored_speaker.connect(self._on_ignored_speaker)
         self._listen_worker.no_speech.connect(self._on_no_speech)
         self._listen_worker.failed.connect(self._on_listen_error)
         self._listen_worker.start()
+
+    def _on_ignored_speaker(self, score: float) -> None:
+        self._reset_mic_btn()
+        self._set_state("idle")
+        self.add_message(
+            "bot",
+            f"🔒 Hindi ko boses mo ang narinig (match {int(score * 100)}%). "
+            'Sabihin ang *"kausapin mo din tong kaibigan ko"* para sa Guest Mode.',
+            "speaker lock",
+        )
+
+    def set_speaker_lock(self, enabled: bool) -> None:
+        self.speaker_lock = enabled
+        if enabled and not self.voiceprint.has_voiceprint:
+            self.add_message(
+                "bot",
+                "🔒 Naka-ON ang Speaker Lock, pero wala ka pang voiceprint. "
+                "Right-click sa orb → **🎙️ Enroll My Voice** para makilala ko ang boses mo!",
+            )
+
+    def set_guest_mode(self, enabled: bool) -> None:
+        self.guest_mode = enabled
+        self.guest_mode_changed.emit(enabled)
+        if enabled:
+            # Auto-revert to owner-only after 5 minutes of Guest Mode
+            self._guest_timer.start(5 * 60 * 1000)
+        else:
+            self._guest_timer.stop()
+
+    def _on_guest_timeout(self) -> None:
+        if self.guest_mode:
+            self.guest_mode = False
+            self.guest_mode_changed.emit(False)
+
+    def start_voice_enrollment(self) -> None:
+        if self._enroll_worker and self._enroll_worker.isRunning():
+            return
+        self.speaker.stop()
+        self.add_message(
+            "bot",
+            "🎙️ **Voice Enrollment:** Magsalita ka ngayon ng 3–5 segundo (hal. "
+            '"Hey Naitou, ako ang boss mo, kilalanin mo ang boses ko kahit may ingay sa paligid"). '
+            "Puwede mo rin itong ulitin kapag naka-headset ka para pareho kong kilala!",
+            "enrolling...",
+        )
+        self._set_state("listening")
+        self._enroll_worker = _EnrollWorker(self.voiceprint, speech_threshold=self.cfg.mic_sensitivity)
+        self._enroll_worker.level.connect(self.audio_level.emit)
+        self._enroll_worker.finished_enroll.connect(self._on_enroll_done)
+        self._enroll_worker.start()
+
+    def _on_enroll_done(self, ok: bool, count: int) -> None:
+        self._set_state("idle")
+        if ok:
+            self.speaker_lock = True
+            if self.cfg.sfx_enabled:
+                play_done_chime()
+            msg = f"✅ Kilala ko na ang boses mo, {self.cfg.user_title}! ({count} mic profile saved). Naka-ON na ang Speaker Lock."
+            self.add_message("bot", msg, "voiceprint saved")
+            self._speak(f"Kilala ko na ang boses mo, {self.cfg.user_title}! Naka-on na ang speaker lock.")
+        else:
+            self.add_message("err", "Walang malinaw na boses na narinig. Subukan ulit ang Enroll My Voice.")
 
     def _reset_mic_btn(self) -> None:
         self._btn_mic.setText("🎤")

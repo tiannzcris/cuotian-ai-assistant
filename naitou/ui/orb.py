@@ -161,6 +161,9 @@ class SunOrbWidget(QOpenGLWidget):
     color_changed = Signal(str)
     listen_requested = Signal()
     wake_toggled = Signal(bool)
+    enroll_requested = Signal()
+    speaker_lock_toggled = Signal(bool)
+    guest_mode_toggled = Signal(bool)
     quit_requested = Signal()
 
     def __init__(
@@ -169,12 +172,15 @@ class SunOrbWidget(QOpenGLWidget):
         color: str = "#22d3ee",
         wake_word: str = "hey naitou",
         wake_enabled: bool = True,
+        speaker_lock: bool = True,
     ):
         super().__init__()
         self.assistant_name = assistant_name
         self.theme_color = color
         self.wake_word = wake_word
         self.wake_enabled = wake_enabled
+        self.speaker_lock = speaker_lock
+        self.guest_mode = False
         self.state = "idle"
         self.has_unread = False
 
@@ -484,6 +490,30 @@ class SunOrbWidget(QOpenGLWidget):
 
         wake_act.triggered.connect(_flip_wake)
         menu.addAction(wake_act)
+
+        lock_state = "ON" if self.speaker_lock else "OFF"
+        lock_act = QAction(f"🔒 Speaker Lock: {lock_state}", self)
+
+        def _flip_lock() -> None:
+            self.speaker_lock = not self.speaker_lock
+            self.speaker_lock_toggled.emit(self.speaker_lock)
+
+        lock_act.triggered.connect(_flip_lock)
+        menu.addAction(lock_act)
+
+        guest_state = "ON" if self.guest_mode else "OFF"
+        guest_act = QAction(f"👥 Guest Mode: {guest_state}", self)
+
+        def _flip_guest() -> None:
+            self.guest_mode = not self.guest_mode
+            self.guest_mode_toggled.emit(self.guest_mode)
+
+        guest_act.triggered.connect(_flip_guest)
+        menu.addAction(guest_act)
+
+        enroll_act = QAction("🎙️ Enroll My Voice (mic/headset)", self)
+        enroll_act.triggered.connect(self.enroll_requested.emit)
+        menu.addAction(enroll_act)
 
         color_menu = menu.addMenu("🎨 Kulay ng Orb")
         color_menu.setStyleSheet(menu.styleSheet())

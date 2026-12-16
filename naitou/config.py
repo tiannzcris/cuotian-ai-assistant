@@ -41,6 +41,7 @@ class Settings:
     language: str = field(default_factory=lambda: _get("LANGUAGE", "taglish").lower())
     orb_color: str = field(default_factory=lambda: _get("ORB_COLOR", "#22d3ee"))
     stt_model: str = field(default_factory=lambda: _get("STT_MODEL", "whisper-large-v3-turbo"))
+    stt_language: str = field(default_factory=lambda: _get("STT_LANGUAGE", "tl"))
     tts_enabled: bool = field(default_factory=lambda: _get("TTS_ENABLED", "true").lower() in ("1", "true", "yes", "on"))
     tts_voice: str = field(default_factory=lambda: _get("TTS_VOICE", "fil-PH-AngeloNeural"))
     tts_rate: str = field(default_factory=lambda: _get("TTS_RATE", "+5%"))
@@ -53,8 +54,17 @@ class Settings:
     wake_word_enabled: bool = field(
         default_factory=lambda: _get("WAKE_WORD_ENABLED", "true").lower() in ("1", "true", "yes", "on")
     )
+    clap_wake: bool = field(
+        default_factory=lambda: _get("CLAP_WAKE", "true").lower() in ("1", "true", "yes", "on")
+    )
     wake_model: str = field(default_factory=lambda: _get("WAKE_MODEL", "base"))
-    mic_sensitivity: float = field(default_factory=lambda: float(_get("MIC_SENSITIVITY", "0.005") or "0.005"))
+    mic_sensitivity: float = field(default_factory=lambda: float(_get("MIC_SENSITIVITY", "0.010") or "0.010"))
+    speaker_lock: bool = field(
+        default_factory=lambda: _get("SPEAKER_LOCK", "true").lower() in ("1", "true", "yes", "on")
+    )
+    speaker_threshold: float = field(
+        default_factory=lambda: float(_get("SPEAKER_THRESHOLD", "0.80") or "0.80")
+    )
     projects_dir: str = field(
         default_factory=lambda: _get("PROJECTS_DIR", str(PROJECT_ROOT.parent))
     )

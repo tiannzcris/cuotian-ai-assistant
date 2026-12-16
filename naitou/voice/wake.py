@@ -67,11 +67,11 @@ def _clean_words(text: str) -> list[str]:
 
 
 def _normalize_audio(audio: np.ndarray) -> np.ndarray:
-    """Boost quiet distant mic audio cleanly without amplifying silence."""
+    """Gently boost quiet speech without amplifying background room noise."""
     peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
-    if peak < 1e-4:
+    if peak < 0.008:
         return audio
-    gain = min(14.0, 0.85 / peak)
+    gain = min(4.0, 0.85 / peak)
     return np.clip(audio * gain, -1.0, 1.0).astype(np.float32)
 
 
@@ -122,8 +122,25 @@ def extract_wake_command(text: str, wake_word: str = "hey naitou") -> tuple[bool
     return False, ""
 
 
+def is_clap_chunk(chunk: np.ndarray, min_peak: float = 0.22) -> bool:
+    """Detect a sharp percussive clap impulse (high peak, high crest factor, crisp ZCR)."""
+    if len(chunk) < 64:
+        return False
+    abs_c = np.abs(chunk)
+    peak = float(np.max(abs_c))
+    if peak < min_peak:
+        return False
+    rms = float(np.sqrt(np.mean(chunk ** 2))) + 1e-6
+    crest = peak / rms
+    active = chunk[abs_c > peak * 0.08]
+    if len(active) < 8:
+        return False
+    zcr = float(np.mean(active[:-1] * active[1:] < 0))
+    return crest >= 3.0 and zcr >= 0.14
+
+
 class WakeWordListener:
-    """Listens locally on the mic for the wake word without using any cloud API."""
+    """Listens locally on the mic for the wake word and/or double-clap (👏 👏)."""
 
     def __init__(
         self,
@@ -132,6 +149,7 @@ class WakeWordListener:
         on_wake: Callable[[str], None] | None = None,
         on_status: Callable[[str], None] | None = None,
         speech_threshold: float = 0.005,
+        clap_wake: bool = True,
     ):
         self.wake_word = wake_word
         self.model_size = model_size
@@ -139,6 +157,7 @@ class WakeWordListener:
         self.on_status = on_status
         self.base_threshold = max(0.002, speech_threshold)
         self.speech_threshold = self.base_threshold
+        self.clap_wake = clap_wake
 
         self._stop = threading.Event()
         self._paused = threading.Event()
@@ -212,8 +231,16 @@ class WakeWordListener:
                 time.sleep(0.1)
                 continue
 
-            audio = self._capture_short_utterance()
-            if audio is None or self._stop.is_set() or self._paused.is_set():
+            audio, clapped = self._capture_short_utterance()
+            if self._stop.is_set() or self._paused.is_set():
+                continue
+            if clapped:
+                self.pause()
+                play_wake_chime()
+                if self.on_wake:
+                    self.on_wake("")
+                continue
+            if audio is None:
                 continue
 
             boosted = _normalize_audio(audio)
@@ -239,24 +266,38 @@ class WakeWordListener:
                 if self.on_wake:
                     self.on_wake(remainder)
 
-    def _capture_short_utterance(self) -> np.ndarray | None:
-        """Wait for a short speech burst (0.25s..4.0s) with generous pre-roll."""
+    def _capture_short_utterance(self) -> tuple[np.ndarray | None, bool]:
+        """Wait for a short speech burst OR a double-clap (👏 👏)."""
         frames: list[np.ndarray] = []
         pre_roll: list[np.ndarray] = []
         speaking = False
         last_voice = 0.0
         speech_start = 0.0
+        last_clap = 0.0
+        clapped = False
         done = threading.Event()
 
         def callback(indata: np.ndarray, _frames: int, _ti, _status) -> None:
-            nonlocal speaking, last_voice, speech_start
+            nonlocal speaking, last_voice, speech_start, last_clap, clapped
             if self._stop.is_set() or self._paused.is_set():
                 done.set()
                 return
 
             chunk = indata[:, 0].copy()
-            rms = float(np.sqrt(np.mean(chunk ** 2)))
             now = time.monotonic()
+
+            # Instant double-clap detection (0.16s .. 0.75s between 2 claps)
+            if self.clap_wake and is_clap_chunk(chunk):
+                gap = now - last_clap
+                if 0.16 <= gap <= 0.75:
+                    clapped = True
+                    last_clap = 0.0
+                    done.set()
+                    return
+                elif gap > 0.14:
+                    last_clap = now
+
+            rms = float(np.sqrt(np.mean(chunk ** 2)))
 
             if not speaking:
                 pre_roll.append(chunk)
@@ -287,12 +328,14 @@ class WakeWordListener:
                     done.wait(0.08)
         except Exception:
             time.sleep(0.5)
-            return None
+            return None, False
 
+        if clapped:
+            return None, True
         if not speaking or not frames:
-            return None
+            return None, False
 
         audio = np.concatenate(frames)
         if len(audio) < int(SAMPLE_RATE * 0.25):
-            return None
-        return audio.astype(np.float32)
+            return None, False
+        return audio.astype(np.float32), False

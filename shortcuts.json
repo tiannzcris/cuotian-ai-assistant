@@ -1,0 +1,91 @@
+[
+  {
+    "phrases": [
+      "clip that",
+      "naitou clip that",
+      "i-clip mo yan"
+    ],
+    "reply": "Clipped na, boss! Naka-save na sa Pictures.",
+    "steps": [
+      {
+        "tool": "clip_screen",
+        "args": {}
+      }
+    ]
+  },
+  {
+    "phrases": [
+      "drop my needle",
+      "drop the needle",
+      "drop the beat"
+    ],
+    "reply": "Dropping the needle, boss!",
+    "steps": [
+      {
+        "tool": "media",
+        "args": {
+          "action": "play_pause"
+        }
+      }
+    ]
+  },
+  {
+    "phrases": [
+      "hold my needle",
+      "hold the needle",
+      "stop the beat"
+    ],
+    "reply": "Holding the needle, boss.",
+    "steps": [
+      {
+        "tool": "media",
+        "args": {
+          "action": "play_pause"
+        }
+      }
+    ]
+  },
+  {
+    "phrases": [
+      "activate mark 42",
+      "mark 42",
+      "code mode",
+      "work mode"
+    ],
+    "reply": "Activating Mark 42. Ready to code, boss!",
+    "steps": [
+      {
+        "tool": "open_app",
+        "args": {
+          "name": "vscode"
+        }
+      },
+      {
+        "tool": "open_app",
+        "args": {
+          "name": "terminal"
+        }
+      }
+    ]
+  },
+  {
+    "phrases": [
+      "stealth mode",
+      "going dark",
+      "ninja mode"
+    ],
+    "reply": "Going dark, boss.",
+    "steps": [
+      {
+        "tool": "volume",
+        "args": {
+          "action": "mute"
+        }
+      },
+      {
+        "tool": "lock_pc",
+        "args": {}
+      }
+    ]
+  }
+]

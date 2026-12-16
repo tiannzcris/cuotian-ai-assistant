@@ -21,7 +21,7 @@ def record_utterance(
     silence_seconds: float = 1.4,
     max_seconds: float = 20.0,
     no_speech_timeout: float = 7.0,
-    speech_threshold: float = 0.005,
+    speech_threshold: float = 0.010,
 ) -> bytes | None:
     """Record from the default mic until the user finishes speaking.
 
@@ -29,12 +29,13 @@ def record_utterance(
     """
     frames: list[np.ndarray] = []
     started_speaking = False
+    voice_streak = 0
     last_voice_time = time.monotonic()
     start_time = last_voice_time
     done = threading.Event()
 
     def callback(indata: np.ndarray, _frames: int, _time_info, _status) -> None:
-        nonlocal started_speaking, last_voice_time
+        nonlocal started_speaking, voice_streak, last_voice_time
         chunk = indata.copy()
         frames.append(chunk)
 
@@ -45,8 +46,12 @@ def record_utterance(
 
         now = time.monotonic()
         if rms >= speech_threshold:
-            started_speaking = True
+            voice_streak += 1
+            if voice_streak >= 2:
+                started_speaking = True
             last_voice_time = now
+        else:
+            voice_streak = 0
 
         if stop_event and stop_event.is_set():
             done.set()
@@ -77,8 +82,8 @@ def record_utterance(
 
     audio = np.concatenate(frames, axis=0)
     peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
-    if peak > 1e-4:
-        audio = np.clip(audio * min(12.0, 0.85 / peak), -1.0, 1.0)
+    if peak > 0.008:
+        audio = np.clip(audio * min(4.0, 0.85 / peak), -1.0, 1.0)
     pcm16 = np.clip(audio * 32767.0, -32768, 32767).astype(np.int16)
 
     buf = io.BytesIO()
