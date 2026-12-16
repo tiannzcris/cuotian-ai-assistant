@@ -113,6 +113,7 @@ def run_orb(cfg: Settings | None = None) -> None:
     orb.enroll_requested.connect(panel.start_voice_enrollment)
     orb.speaker_lock_toggled.connect(panel.set_speaker_lock)
     orb.guest_mode_toggled.connect(panel.set_guest_mode)
+    orb.hide_requested.connect(toggle_orb)
     orb.quit_requested.connect(on_quit)
 
     tray.toggle_chat.connect(toggle_panel)

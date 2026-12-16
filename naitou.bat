@@ -1,8 +1,9 @@
 @echo off
 setlocal
 set "ROOT=%~dp0"
+cd /d "%ROOT%"
 if "%~1"=="--cli" (
     "%ROOT%.venv\Scripts\python.exe" -m naitou %*
 ) else (
-    start "" "%ROOT%.venv\Scripts\pythonw.exe" -m naitou %*
+    start "" /D "%ROOT%" "%ROOT%.venv\Scripts\pythonw.exe" -m naitou %*
 )

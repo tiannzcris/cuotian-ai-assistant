@@ -22,6 +22,8 @@ from PySide6.QtOpenGL import QOpenGLBuffer, QOpenGLShader, QOpenGLShaderProgram
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QMenu
 
+from naitou.ui.tray import is_autostart_enabled, set_autostart
+
 
 STATES = {
     "idle":      {"speed": 0.18, "corona": 1.85, "turb": 1.15, "color": None},
@@ -164,6 +166,7 @@ class SunOrbWidget(QOpenGLWidget):
     enroll_requested = Signal()
     speaker_lock_toggled = Signal(bool)
     guest_mode_toggled = Signal(bool)
+    hide_requested = Signal()
     quit_requested = Signal()
 
     def __init__(
@@ -515,6 +518,11 @@ class SunOrbWidget(QOpenGLWidget):
         enroll_act.triggered.connect(self.enroll_requested.emit)
         menu.addAction(enroll_act)
 
+        boot_state = "ON" if is_autostart_enabled() else "OFF"
+        boot_act = QAction(f"🚀 Start with Windows: {boot_state}", self)
+        boot_act.triggered.connect(lambda: set_autostart(not is_autostart_enabled()))
+        menu.addAction(boot_act)
+
         color_menu = menu.addMenu("🎨 Kulay ng Orb")
         color_menu.setStyleSheet(menu.styleSheet())
         for label, hx in THEME_COLORS:
@@ -523,6 +531,10 @@ class SunOrbWidget(QOpenGLWidget):
             color_menu.addAction(act)
 
         menu.addSeparator()
+        hide_act = QAction("👁️ Itago ang Orb (run in background)", self)
+        hide_act.triggered.connect(self.hide_requested.emit)
+        menu.addAction(hide_act)
+
         quit_act = QAction("⏻ Isara si " + self.assistant_name, self)
         quit_act.triggered.connect(self.quit_requested.emit)
         menu.addAction(quit_act)
