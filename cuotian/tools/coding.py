@@ -19,29 +19,28 @@ class CodingResult:
 
 
 def resolve_project(project_name: str, cfg: Settings) -> Path | None:
-    """Find a project folder inside PROJECTS_DIR (or an explicit path)."""
+    """Find a project folder strictly inside PROJECTS_DIR (blocks path traversal)."""
     name = (project_name or cfg.default_project or "").strip()
     if not name:
         return None
 
-    direct = Path(name).expanduser()
-    if direct.is_dir():
-        return direct
+    root = Path(cfg.projects_dir).expanduser().resolve()
+    if not root.is_dir():
+        return None
 
-    root = Path(cfg.projects_dir).expanduser()
-    candidate = root / name
-    if candidate.is_dir():
+    # Block path traversal (e.g. "../Windows")
+    candidate = (root / name).resolve()
+    if candidate.is_dir() and candidate != root and candidate.is_relative_to(root):
         return candidate
 
     # Case-insensitive / partial folder match inside PROJECTS_DIR
-    if root.is_dir():
-        lower = name.lower()
-        for p in root.iterdir():
-            if p.is_dir() and p.name.lower() == lower:
-                return p
-        for p in root.iterdir():
-            if p.is_dir() and lower in p.name.lower():
-                return p
+    lower = name.lower()
+    for p in root.iterdir():
+        if p.is_dir() and p.name.lower() == lower:
+            return p.resolve()
+    for p in root.iterdir():
+        if p.is_dir() and lower in p.name.lower():
+            return p.resolve()
     return None
 
 

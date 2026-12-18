@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 from pathlib import Path
 
 from cuotian.config import PROJECT_ROOT
@@ -35,7 +36,8 @@ class MemoryStore:
         )
 
     def add(self, fact: str) -> str:
-        clean = fact.strip()
+        # Strip any embedded <action> tags to prevent stored prompt injection
+        clean = re.sub(r"</?action>", "", fact, flags=re.IGNORECASE).strip()
         if not clean:
             return "Walang impormasyon na tatandaan."
         # Avoid exact duplicates

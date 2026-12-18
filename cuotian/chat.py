@@ -19,6 +19,7 @@ from cuotian.tools import (
     parse_action,
     run_coding_agent,
 )
+from cuotian.updater import check_for_updates
 
 console = Console()
 CYAN = "#22d3ee"
@@ -29,6 +30,7 @@ HELP = """[bold]Commands[/bold]
   /models <provider> tingnan ang available models ng provider (hal. /models groq)
   /use <provider>    gamitin lang ang isang provider (hal. /use groq)
   /auto              bumalik sa auto-switch
+  /update            i-check kung may bagong version sa GitHub
   /reset             kalimutan ang usapan
   /exit              lumabas"""
 
@@ -134,6 +136,18 @@ def main() -> None:
             elif cmd == "/auto":
                 brain.forced = None
                 console.print("[green]Auto-switch ON.[/green]")
+            elif cmd == "/update":
+                with console.status(f"[{CYAN}]Checking GitHub for updates...[/]", spinner="dots"):
+                    info = check_for_updates()
+                if info.update_available and info.latest:
+                    console.print(
+                        f"[bold green]May bagong version: v{info.latest}[/] (current: v{info.current}). "
+                        "I-run ang [bold].\\update[/bold] para mag-update."
+                    )
+                elif info.error:
+                    console.print(f"[red]Hindi ma-check ang update: {info.error}[/red]")
+                else:
+                    console.print(f"[green]Up to date ka (v{info.current}).[/green]")
             elif cmd == "/reset":
                 brain.reset()
                 console.print("[green]Na-reset ang usapan.[/green]")

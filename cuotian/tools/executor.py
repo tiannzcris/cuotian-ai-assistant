@@ -109,7 +109,10 @@ def execute_action(
 
     # System & media controls
     if t == "volume":
-        steps = int(a.get("steps") or 5)
+        try:
+            steps = max(1, min(25, int(a.get("steps") or 5)))
+        except (TypeError, ValueError):
+            steps = 5
         return ToolOutcome(volume_control(str(a.get("action", "up")), steps=steps))
     if t == "media":
         return ToolOutcome(media_control(str(a.get("action", "play_pause"))))
@@ -137,8 +140,11 @@ def execute_action(
 
     # Timers & reminders
     if t == "set_reminder":
-        mins = float(a.get("minutes") or 0)
-        secs = float(a.get("seconds") or 0)
+        try:
+            mins = float(a.get("minutes") or 0)
+            secs = float(a.get("seconds") or 0)
+        except (TypeError, ValueError):
+            return ToolOutcome("Hindi ko naintindihan ang oras ng reminder boss. Ulitin mo nga?")
         total_secs = mins * 60.0 + secs
         if total_secs <= 0:
             return ToolOutcome("Gaano katagal ang timer o reminder boss?")

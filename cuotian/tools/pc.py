@@ -38,12 +38,17 @@ APP_MAP: dict[str, tuple[str, ...]] = {
 
 
 def open_app(name: str) -> str:
-    """Open a Windows app by friendly name."""
+    """Open an allowlisted Windows app by friendly name."""
     key = (name or "").strip().lower()
     if not key:
         return "Walang pangalan ng app na ibinigay."
 
-    candidates = APP_MAP.get(key, (key,))
+    # Security: only allow known apps from APP_MAP (blocks arbitrary file/script execution)
+    candidates = APP_MAP.get(key)
+    if not candidates:
+        allowed = ", ".join(sorted({"vscode", "chrome", "edge", "notepad", "calculator", "explorer", "terminal", "spotify", "discord", "settings"}))
+        return f"Hindi naka-allowlist ang app na '{name}'. Mga puwedeng buksan: {allowed}."
+
     for cand in candidates:
         if cand.endswith(":"):
             try:
@@ -60,21 +65,19 @@ def open_app(name: str) -> str:
             except OSError:
                 continue
 
-    # Last attempt via os.startfile for registered Windows apps
-    try:
-        os.startfile(key)  # type: ignore[attr-defined]
-        return f"Binuksan ko na ang {name}."
-    except OSError:
-        return f"Hindi ko mahanap o mabuksan ang app na '{name}' sa PC mo."
+    return f"Hindi ko mahanap o mabuksan ang app na '{name}' sa PC mo."
 
 
 def open_url(url: str) -> str:
-    """Open a URL in the default browser."""
+    """Open an http(s) URL in the default browser."""
     u = (url or "").strip()
     if not u:
         return "Walang URL na ibinigay."
     if not u.startswith(("http://", "https://")):
         u = "https://" + u
+    parsed = urllib.parse.urlparse(u)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or any(c.isspace() for c in u):
+        return "Hindi valid o hindi ligtas ang URL."
     webbrowser.open(u)
     return f"Binuksan ko na ang {u}."
 

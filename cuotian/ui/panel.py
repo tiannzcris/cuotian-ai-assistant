@@ -35,6 +35,7 @@ from cuotian.tools import (
     run_coding_agent,
 )
 from cuotian.tools.shortcuts import ShortcutStore, run_shortcut_steps
+from cuotian.updater import UpdateInfo, check_for_updates
 from cuotian.voice import (
     Speaker,
     STTError,
@@ -236,6 +237,18 @@ class _VisionWorker(QThread):
         self.finished_vision.emit(answer)
 
 
+class _UpdateCheckWorker(QThread):
+    finished_check = Signal(object, bool)
+
+    def __init__(self, manual: bool = False):
+        super().__init__()
+        self.manual = manual
+
+    def run(self) -> None:
+        info = check_for_updates()
+        self.finished_check.emit(info, self.manual)
+
+
 class ChatPanel(QWidget):
     state_changed = Signal(str)
     audio_level = Signal(float)
@@ -264,6 +277,7 @@ class ChatPanel(QWidget):
         self._speak_worker: _SpeakWorker | None = None
         self._coding_worker: _CodingWorker | None = None
         self._vision_worker: _VisionWorker | None = None
+        self._update_worker: _UpdateCheckWorker | None = None
         self._pending_coding: PendingCodingTask | None = None
         self._listen_after_speak = False
         self._reminder_timers: list[QTimer] = []
@@ -455,6 +469,9 @@ class ChatPanel(QWidget):
 
         if self.wake_enabled:
             self._wake.start()
+
+        # Silent background update check 4 seconds after launch
+        QTimer.singleShot(4000, lambda: self.check_updates_now(manual=False))
 
     def set_theme_color(self, hex_color: str) -> None:
         self.theme_color = hex_color
@@ -931,6 +948,32 @@ class ChatPanel(QWidget):
             self._speak(f"Yes {self.cfg.user_title}?", clip_name="yes_boss", listen_after=True)
         else:
             self.toggle_listen()
+
+    def check_updates_now(self, manual: bool = True) -> None:
+        if self._update_worker and self._update_worker.isRunning():
+            return
+        self._update_worker = _UpdateCheckWorker(manual=manual)
+        self._update_worker.finished_check.connect(self._on_update_checked)
+        self._update_worker.start()
+
+    def _on_update_checked(self, info: UpdateInfo, manual: bool) -> None:
+        if info.update_available and info.latest:
+            msg = (
+                f"⬆️ **May bagong update si {self.cfg.assistant_name}!** "
+                f"(v{info.current} → **v{info.latest}**)\n"
+                "I-run ang `.\\update` sa terminal para mag-update."
+            )
+            self.add_message("bot", msg, "update available")
+            self.bot_replied.emit()
+            self.notify_requested.emit(
+                f"{self.cfg.assistant_name} Update Available",
+                f"v{info.latest} is ready! Run .\\update to upgrade.",
+            )
+        elif manual:
+            if info.error:
+                self.add_message("err", f"Hindi ma-check ang update: {info.error}")
+            else:
+                self.add_message("bot", f"✅ Up to date si {self.cfg.assistant_name} (v{info.current}).", "update check")
 
     def shutdown(self) -> None:
         self._wake.stop()

@@ -120,6 +120,7 @@ def run_orb(cfg: Settings | None = None) -> None:
     tray.toggle_orb.connect(toggle_orb)
     tray.listen_now.connect(panel.trigger_hotkey_listen)
     tray.wake_toggled.connect(on_wake_toggled)
+    tray.check_updates.connect(lambda: panel.check_updates_now(manual=True))
     tray.quit_requested.connect(on_quit)
 
     hotkey.triggered.connect(panel.trigger_hotkey_listen)

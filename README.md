@@ -162,7 +162,17 @@ Default shortcuts included:
 | `DEFAULT_CODING_AGENT` | `claude` | `claude` (Claude Code CLI) or `codex` (Codex CLI) |
 
 ### Terminal Mode Commands (`.\cuotian --cli`)
-`/providers` · `/models <provider>` · `/use <provider>` · `/auto` · `/reset` · `/exit`
+`/providers` · `/models <provider>` · `/use <provider>` · `/auto` · `/update` · `/reset` · `/exit`
+
+---
+
+## 🔄 Updating & Vulnerability Checks
+- **In-app update notice**: Cuotian automatically checks GitHub on launch and alerts you in the chat panel & system tray when a newer version is available (or right-click the tray icon → **🔄 Check for Updates**).
+- **One-command update**:
+  ```powershell
+  .\update
+  ```
+- **Scan packages for vulnerabilities**: see [SECURITY.md](SECURITY.md) (`pip-audit`).
 
 ---
 

@@ -89,13 +89,14 @@ class CuotianTray(QObject):
     toggle_orb = Signal()
     listen_now = Signal()
     wake_toggled = Signal(bool)
+    check_updates = Signal()
     quit_requested = Signal()
 
     def __init__(
         self,
         assistant_name: str = "Cuotian",
         color: str = "#22d3ee",
-        hotkey: str = "alt+n",
+        hotkey: str = "alt+c",
         wake_word: str = "hey cuotian",
         wake_enabled: bool = True,
     ):
@@ -148,6 +149,10 @@ class CuotianTray(QObject):
         menu.addAction(self._act_boot)
 
         menu.addSeparator()
+
+        act_upd = QAction("🔄 Check for Updates", menu)
+        act_upd.triggered.connect(self.check_updates.emit)
+        menu.addAction(act_upd)
 
         act_quit = QAction(f"⏻ Isara si {assistant_name}", menu)
         act_quit.triggered.connect(self.quit_requested.emit)
