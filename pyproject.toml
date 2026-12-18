@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "naitou"
+name = "cuotian"
 version = "2.0.0"
 description = "Your own floating 3D voice AI assistant for Windows"
 readme = "README.md"
@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.scripts]
-naitou = "naitou.__main__:main"
+cuotian = "cuotian.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["naitou*"]
+include = ["cuotian*"]

@@ -1,7 +1,7 @@
 # Secrets & private local data - NEVER commit
 .env
-naitou_memory.json
-naitou_voiceprint.json
+cuotian_memory.json
+cuotian_voiceprint.json
 
 # Python
 __pycache__/
