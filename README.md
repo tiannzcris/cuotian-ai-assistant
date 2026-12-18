@@ -1,101 +1,182 @@
-# 🔵 Cuotian
+# 🔵 Cuotian AI Assistant
 
-**Your own voice AI assistant for Windows**, inspired by J.A.R.V.I.S. Free to use with free-tier AI providers, and it can get even smarter if you have paid plans.
+**Your own floating 3D voice AI assistant for Windows**, inspired by J.A.R.V.I.S.  
+Works **100% free** using free-tier AI providers with automatic fallback, and can delegate heavy coding tasks to **Claude Code** or **Codex CLI** if you have a coding subscription.
 
-> Status: **v2.0.0** — Floating 3D sun orb, voice STT/TTS + cyber filter & sci-fi SFX, local `"Hey Cuotian"` wake word, global hotkey (`Alt+C`), on-demand Screen Vision, long-term memory, PC/media controls, reminders, system tray + Start with Windows, and Claude Code / Codex CLI delegation.
+---
 
 ## ✨ Features
-- 🔵 **Floating 3D Cyan Sun Orb**: always-on-top, 100% transparent OpenGL shader orb with live voice reactivity + glassy dark chat panel
-- 🧠 **Multi-provider brain** with Gemini, Groq, OpenRouter, OpenAI, and Anthropic + **automatic fallback**
-- 🎤 **Voice STT & Cyber TTS + Sci-Fi SFX**: Groq `whisper-large-v3-turbo` (+ Gemini Audio fallback), free `edge-tts` with cyber/robot DSP voice filter, and synthesized futuristic sound effects
-- 👂 **Hands-free local Wake Word + Global Hotkey**: say *"Hey Cuotian"* (adaptive mic sensitivity, 100% local `faster-whisper`) or press **`Alt+C`** from anywhere
-- 👁️ **On-Demand Screen Vision**: say *"tingnan mo 'tong error sa screen ko"* — only captures when explicitly asked, analyzed via Gemini Vision
-- 💾 **Long-Term Memory**: remembers your preferences, stack, and notes locally in `cuotian_memory.json` (gitignored)
-- 🎛️ **PC Controls, Media, Reminders & System Tray**: volume, Spotify/YouTube play/pause/skip, battery/RAM/disk status, spoken timers/reminders, Windows tray icon, and optional **Start with Windows**
-- 🛠️ **Coding Agent Delegation**: pass heavy coding tasks to **Claude Code** or **Codex CLI** (with safety confirmation)
-- 🆓 **Works 100% free** with free-tier providers. No subscription needed.
-- 🇵🇭 **Taglish personality** (configurable: Taglish / Tagalog / English)
-- 🔑 **Bring your own keys**: your keys stay on your PC in `.env`
+- 🔵 **Floating 3D Cyan Sun Orb**: always-on-top, 100% transparent OpenGL shader orb with live voice reactivity, color themes, and a glassy dark chat panel
+- 🧠 **Multi-Provider Brain + Auto-Switch**: supports Google Gemini, Groq, OpenRouter, OpenAI, and Anthropic — automatically switches to the next provider if one hits its free-tier limit
+- 🎤 **Voice STT & Cyber TTS + Sci-Fi SFX**: Groq `whisper-large-v3-turbo` (+ Gemini Audio fallback), hallucination filtering, free `edge-tts` neural voices with customizable `cyber` / `robot` / `off` DSP voice filter, and synthesized futuristic sound effects
+- 👂 **3 Ways to Wake Cuotian**:
+  - Say **"Hey Cuotian"** *(100% local `faster-whisper` — zero cloud API usage while waiting)*
+  - **Double-clap (👏 👏)** near your mic
+  - Press **`Alt+C`** from any app (global push-to-talk hotkey)
+- ⚡ **Instant Vocal Shortcuts (Codewords)**: custom Tony Stark–style triggers in `shortcuts.json` (0ms AI latency, supports multi-step routines like *"activate mark 42"*, *"drop my needle"*, *"clip that"*)
+- 🔒 **Speaker Lock + 👥 Guest Mode**: enroll your voice (supports both laptop built-in mic and headset!) so Cuotian ignores background voices, and say *"kausapin mo din tong kaibigan ko"* to temporarily allow a friend
+- 👁️ **On-Demand Screen Vision**: say *"tingnan mo 'tong error sa screen ko"* — only takes a screenshot when explicitly asked, analyzed via Gemini Vision
+- 💾 **Long-Term Memory**: remembers your preferences, tech stack, and notes locally in `cuotian_memory.json` (gitignored)
+- 🎛️ **PC Controls, Media, Reminders & System Tray**: open apps, search Google, control volume & Spotify/YouTube playback, check battery/RAM/disk, set spoken timers/reminders, hide to system tray, and optional **Start with Windows**
+- 🛠️ **Claude Code / Codex Delegation**: pass coding tasks to your local `claude` or `codex` CLI with safety confirmation (the orb turns **orange** while working!)
+- 🇵🇭 **Taglish / Tagalog / English** configurable personality
 
-## 🗺️ Roadmap
-- [x] Phase 1: Multi-provider brain + terminal chat
-- [x] Phase 2: Floating 3D "cyan sun" orb + chat panel (always on top)
-- [x] Phase 3: Voice (speech-to-text + text-to-speech + cyber voice effect)
-- [x] Phase 4: "Hey Cuotian" hands-free local wake word
-- [x] Phase 5: PC tools + delegate coding tasks to Claude Code / Codex CLI
+---
 
-## 🚀 Setup (Windows)
+## 🚀 Setup Guide (Windows 10 / 11)
 
-### 1. Install Python 3.12 and Git
+### Step 1: Install Python 3.12 and Git
+Open **PowerShell** and run:
 ```powershell
 winget install -e --id Python.Python.3.12 --override "/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1"
 winget install -e --id Git.Git
 ```
-Restart your terminal (or VS Code) afterwards.
+> Restart your terminal (or VS Code) after installing.  
+> If typing `python --version` opens the Microsoft Store, go to **Settings → Apps → Advanced app settings → App execution aliases** and turn **OFF** `python.exe` and `python3.exe`.
 
-### 2. Clone and install
+### Step 2: Clone and Run One-Command Setup
 ```powershell
 git clone https://github.com/tiannzcris/cuotian-ai-assistant.git
 cd cuotian-ai-assistant
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.\setup
 ```
-> If PowerShell blocks `Activate.ps1`, run once:
-> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+`.\setup` automatically creates `.venv`, installs all packages, generates your `.env` interactively (asking for your name, language, and free API keys), optionally creates the `Ctrl+Alt+N` Desktop shortcut, and launches Cuotian!
 
-### 3. Add your API key(s)
+<details>
+<summary>Manual setup (if you prefer step-by-step)</summary>
+
 ```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 copy .env.example .env
 notepad .env
 ```
-You only need **one** key to start. More keys give you more fallback options.
 
-| Provider | Cost | Get a key |
+</details>
+
+### Step 3: Free API Keys (You only need ONE to start)
+Adding two (e.g. **Gemini + Groq**) enables automatic fallback and ultra-fast Whisper voice transcription.
+
+| Provider | Cost | Where to get a key |
 |---|---|---|
-| Google Gemini | Free tier | https://aistudio.google.com/apikey |
-| Groq | Free tier | https://console.groq.com/keys |
-| OpenRouter | Free models available | https://openrouter.ai/keys |
-| OpenAI | Paid (pay-as-you-go) | https://platform.openai.com/api-keys |
-| Anthropic | Paid (pay-as-you-go) | https://console.anthropic.com/ |
+| **Google Gemini** *(recommended)* | Free tier | https://aistudio.google.com/apikey |
+| **Groq** *(fast + Whisper STT)* | Free tier | https://console.groq.com/keys |
+| **OpenRouter** | Free models available | https://openrouter.ai/keys |
+| **OpenAI** | Paid (pay-as-you-go) | https://platform.openai.com/api-keys |
+| **Anthropic** | Paid (pay-as-you-go) | https://console.anthropic.com/ |
 
-> Free-tier limits change over time. Check each provider's pricing page.
-> **ChatGPT Plus / Claude Pro subscriptions do NOT include API keys.**
+> **Note:** Free-tier limits and model names change over time. Use `/models groq` or `/models gemini` in `--cli` mode to check active models on your account.  
+> **ChatGPT Plus / Claude Pro subscriptions do NOT include API keys** — those are for web/app chat or CLI tools like Claude Code.
 
-### 4. Run
+### Step 4: Run Cuotian
 ```powershell
-# Launch the floating 3D orb + chat panel (no terminal window!)
+# Launch the floating 3D orb + chat panel (no console window)
 .\cuotian
 
-# Or run in terminal chat mode
+# Or run in terminal text-chat mode
 .\cuotian --cli
 ```
-You can also **double-click `cuotian.bat`** in File Explorer to launch the floating orb directly.
-- **Click** the orb to open/close the chat panel
-- **Drag** the orb anywhere on your screen
-- **Right-click** the orb to change color or quit
+You can also **double-click `cuotian.bat`** in File Explorer.
 
-## 💬 Chat commands
-| Command | Description |
+#### Optional: Create a Desktop Shortcut with a Launch Hotkey (`Ctrl+Alt+N`)
+Run once in PowerShell (adjust path if you cloned elsewhere):
+```powershell
+$root = (Get-Location).Path
+$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:USERPROFILE\Desktop\Cuotian.lnk")
+$s.TargetPath = "$root\cuotian.bat"
+$s.WorkingDirectory = $root
+$s.Hotkey = "CTRL+ALT+N"
+$s.Save()
+```
+Now you can launch Cuotian anytime from anywhere by pressing **`Ctrl + Alt + N`**.
+
+---
+
+## 🎮 How to Use Cuotian
+
+### Orb & Tray Controls
+- **Click the orb** → open / close the chat panel
+- **Drag the orb** → move it anywhere on your screen (stays on top of VS Code, browsers, and apps)
+- **Right-click the orb** → change color, enroll your voice, toggle Wake Word / Speaker Lock / Guest Mode / Start with Windows, hide to tray, or quit
+- **On launch** → Cuotian greets you out loud and automatically starts listening right away
+
+### Voice Commands You Can Try
+| Category | Example Command |
 |---|---|
-| `/providers` | Show providers and their status |
-| `/use groq` | Use only one provider |
-| `/auto` | Back to auto-switch |
-| `/reset` | Forget the conversation |
-| `/exit` | Quit |
+| **Wake up** | *"Hey Cuotian"* (pronounced *"Koo-shan"*), **👏 👏 double-clap**, or press **`Alt+C`** |
+| **Apps & Web** | *"Buksan mo ang Chrome / VS Code / Notepad / Calculator"*, *"I-search mo ang Python tips"* |
+| **System & Media** | *"Lakasan ang volume"*, *"I-pause ang music"*, *"Kamusta ang battery at RAM ko?"* |
+| **Reminders** | *"Paalala mo ako after 10 minutes, mag-break na"* |
+| **Screen Vision** | *"Tingnan mo 'tong error sa screen ko"* *(only captures when asked)* |
+| **Memory** | *"Tandaan mo, favorite stack ko ay Python at Next.js"*, *"Anong tanda mo sa akin?"* |
+| **Guest Mode** | *"Cuotian, kausapin mo din tong kaibigan ko"* / *"Ako na ulit"* |
+| **Coding Agent** | *"Ipasa mo kay Claude sa project na my-app, ayusin ang login bug"* → confirm with **"go / oo"** |
+| **Free Coding** | *"Ikaw na lang gumawa ng simpleng Python script"* *(handled by Cuotian's free brain)* |
 
-## ⚙️ Configuration (`.env`)
-| Setting | Example | Description |
+---
+
+## ⚡ Customizing Vocal Shortcuts (`shortcuts.json`)
+Edit [shortcuts.json](shortcuts.json) to add your own instant codewords (no restart required):
+```json
+[
+  {
+    "phrases": ["activate mark 42", "code mode"],
+    "reply": "Activating Mark 42. Ready to code, boss!",
+    "steps": [
+      { "tool": "open_app", "args": { "name": "vscode" } },
+      { "tool": "open_app", "args": { "name": "terminal" } }
+    ]
+  }
+]
+```
+Default shortcuts included:
+- **"clip that"** → saves a timestamped screenshot to `Pictures\Cuotian Clips\`
+- **"drop my needle"** / **"hold my needle"** → play / pause Spotify or media
+- **"activate mark 42"** / **"code mode"** → opens VS Code + Terminal
+- **"stealth mode"** → mutes volume + locks PC
+
+---
+
+## 🔒 Speaker Lock (Multi-Mic Voiceprint)
+1. Right-click the orb → **🎙️ Enroll My Voice (mic/headset)** and speak naturally for 3–5 seconds.
+2. If you also use a headset, put it on and click **Enroll My Voice** again — Cuotian stores multiple mic profiles locally in `cuotian_voiceprint.json` so it recognizes you on both laptop mic and headset.
+3. While **Speaker Lock** is ON, background voices are ignored. Say **"kausapin mo din tong kaibigan ko"** to turn on **Guest Mode** (auto-reverts after 5 minutes, or say **"ako na ulit"**).
+
+---
+
+## ⚙️ Key Configuration (`.env`)
+| Setting | Default | Description |
 |---|---|---|
 | `ASSISTANT_NAME` | `Cuotian` | Rename your assistant |
 | `USER_TITLE` | `boss` | What the assistant calls you |
 | `LANGUAGE` | `taglish` | `taglish`, `tagalog`, or `english` |
-| `PROVIDER_ORDER` | `gemini,groq,openrouter` | Auto-switch order |
-| `*_MODEL` | `gemini-3.5-flash-lite` | Model per provider |
+| `ORB_COLOR` | `#22d3ee` | Default orb color hex |
+| `PROVIDER_ORDER` | `gemini,groq,...` | Auto-switch priority order |
+| `STT_LANGUAGE` | `tl` | `tl` (Tagalog/Taglish), `en`, or `auto` |
+| `TTS_VOICE` | `fil-PH-AngeloNeural` | Free Microsoft Neural Voice (`edge-tts`) |
+| `TTS_EFFECT` | `cyber` | `cyber` (Jarvis vibe), `robot`, or `off` |
+| `WAKE_WORD` | `hey cuotian` | Custom wake word phrase |
+| `CLAP_WAKE` | `true` | Double-clap (👏 👏) to wake |
+| `HOTKEY` | `alt+c` | Global push-to-talk hotkey |
+| `PROJECTS_DIR` | *(parent folder)* | Folder where your coding projects live |
+| `DEFAULT_CODING_AGENT` | `claude` | `claude` (Claude Code CLI) or `codex` (Codex CLI) |
 
-## 🔒 Security
-- **Never commit your `.env` file.** It is already in `.gitignore`.
-- If you accidentally push a key, **revoke it immediately** on the provider's website.
+### Terminal Mode Commands (`.\cuotian --cli`)
+`/providers` · `/models <provider>` · `/use <provider>` · `/auto` · `/reset` · `/exit`
+
+---
+
+## 🛠️ Troubleshooting
+- **First launch takes ~10 seconds before wake word activates**: `faster-whisper` downloads the local `base` model (~140MB) once and caches it locally.
+- **Model 404 error**: run `.\cuotian --cli` and type `/models groq` or `/models gemini` to see active model IDs, then update `GROQ_MODEL` / `GEMINI_MODEL` in `.env`.
+- **Hotkey not registering**: another app may already use `Alt+C`. Change `HOTKEY=ctrl+alt+c` in `.env`.
+
+---
+
+## 🔐 Privacy & Security
+- **Never commit** `.env`, `cuotian_memory.json`, or `cuotian_voiceprint.json` — all three are already blocked in `.gitignore`.
+- Screen Vision **only** captures your screen when you explicitly ask.
+- If you ever accidentally push an API key, revoke it immediately on the provider's dashboard.
 
 ## 📄 License
 MIT

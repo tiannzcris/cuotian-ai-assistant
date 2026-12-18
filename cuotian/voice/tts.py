@@ -100,34 +100,18 @@ class Speaker:
         self.rate = rate
         self.effect = effect
         self._stop_flag = threading.Event()
+        self._clips: dict[str, np.ndarray] = {}
 
     def stop(self) -> None:
         self._stop_flag.set()
 
-    def _synthesize_mp3(self, text: str) -> bytes:
-        import edge_tts
-
-        async def _run() -> bytes:
-            comm = edge_tts.Communicate(text, voice=self.voice, rate=self.rate)
-            chunks = bytearray()
-            async for item in comm.stream():
-                if item.get("type") == "audio":
-                    chunks.extend(item["data"])
-            return bytes(chunks)
-
-        return asyncio.run(_run())
-
-    def speak(self, text: str, on_level: Callable[[float], None] | None = None) -> None:
-        """Speak text synchronously (call from a worker thread)."""
+    def _synthesize_samples(self, text: str) -> np.ndarray | None:
         cleaned = clean_for_speech(text)
         if not cleaned:
-            return
-
-        self._stop_flag.clear()
+            return None
         mp3_bytes = self._synthesize_mp3(cleaned)
-        if not mp3_bytes or self._stop_flag.is_set():
-            return
-
+        if not mp3_bytes:
+            return None
         decoded = miniaudio.decode(
             mp3_bytes,
             output_format=miniaudio.SampleFormat.FLOAT32,
@@ -135,12 +119,23 @@ class Speaker:
             sample_rate=TTS_SAMPLE_RATE,
         )
         samples = np.frombuffer(decoded.samples, dtype=np.float32)
-        samples = apply_voice_effect(samples, TTS_SAMPLE_RATE, self.effect)
+        return apply_voice_effect(samples, TTS_SAMPLE_RATE, self.effect)
 
+    def preload_clip(self, name: str, text: str) -> None:
+        """Pre-synthesize a short phrase (e.g. 'Yes boss?') for 0ms instant playback."""
+        try:
+            samples = self._synthesize_samples(text)
+            if samples is not None:
+                self._clips[name] = samples
+        except Exception:
+            pass
+
+    def _play_samples(
+        self, samples: np.ndarray, on_level: Callable[[float], None] | None = None
+    ) -> None:
         block = 1024
         idx = 0
         total = len(samples)
-
         try:
             with sd.OutputStream(
                 samplerate=TTS_SAMPLE_RATE,
@@ -158,3 +153,37 @@ class Speaker:
         finally:
             if on_level:
                 on_level(0.0)
+
+    def play_clip(
+        self, name: str, fallback_text: str = "", on_level: Callable[[float], None] | None = None
+    ) -> None:
+        """Play a preloaded clip instantly (or synthesize fallback_text if not cached yet)."""
+        self._stop_flag.clear()
+        samples = self._clips.get(name)
+        if samples is None and fallback_text:
+            samples = self._synthesize_samples(fallback_text)
+            if samples is not None:
+                self._clips[name] = samples
+        if samples is not None and not self._stop_flag.is_set():
+            self._play_samples(samples, on_level=on_level)
+
+    def _synthesize_mp3(self, text: str) -> bytes:
+        import edge_tts
+
+        async def _run() -> bytes:
+            comm = edge_tts.Communicate(text, voice=self.voice, rate=self.rate)
+            chunks = bytearray()
+            async for item in comm.stream():
+                if item.get("type") == "audio":
+                    chunks.extend(item["data"])
+            return bytes(chunks)
+
+        return asyncio.run(_run())
+
+    def speak(self, text: str, on_level: Callable[[float], None] | None = None) -> None:
+        """Speak text synchronously (call from a worker thread)."""
+        self._stop_flag.clear()
+        samples = self._synthesize_samples(text)
+        if samples is None or self._stop_flag.is_set():
+            return
+        self._play_samples(samples, on_level=on_level)

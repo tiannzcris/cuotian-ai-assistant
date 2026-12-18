@@ -186,14 +186,22 @@ class _SpeakWorker(QThread):
     level = Signal(float)
     done = Signal()
 
-    def __init__(self, speaker: Speaker, text: str):
+    def __init__(self, speaker: Speaker, text: str = "", clip_name: str = ""):
         super().__init__()
         self.speaker = speaker
         self.text = text
+        self.clip_name = clip_name
 
     def run(self) -> None:
         try:
-            self.speaker.speak(self.text, on_level=lambda lv: self.level.emit(lv))
+            if self.clip_name:
+                self.speaker.play_clip(
+                    self.clip_name,
+                    fallback_text=self.text,
+                    on_level=lambda lv: self.level.emit(lv),
+                )
+            else:
+                self.speaker.speak(self.text, on_level=lambda lv: self.level.emit(lv))
         except Exception:
             pass
         finally:
@@ -257,6 +265,7 @@ class ChatPanel(QWidget):
         self._coding_worker: _CodingWorker | None = None
         self._vision_worker: _VisionWorker | None = None
         self._pending_coding: PendingCodingTask | None = None
+        self._listen_after_speak = False
         self._reminder_timers: list[QTimer] = []
         self._guest_timer = QTimer(self)
         self._guest_timer.setSingleShot(True)
@@ -426,14 +435,21 @@ class ChatPanel(QWidget):
 
         self.set_theme_color(self.theme_color)
 
-        # Welcome message
+        # Welcome message + preload instant "Yes boss?" clip + greet & auto-listen on launch
         if brain.provider_names:
             wake_hint = f' · Sabihin ang "{cfg.wake_word.title()}"' if self.wake_enabled else ""
+            greet = f"{cfg.assistant_name} online, {cfg.user_title}! Ano ang gagawin natin?"
             self.add_message(
                 "bot",
-                f"Hey {cfg.user_title}! Ako si {cfg.assistant_name}. Ano ang gagawin natin?",
+                greet,
                 " → ".join(brain.provider_names) + wake_hint,
             )
+            threading.Thread(
+                target=self.speaker.preload_clip,
+                args=("yes_boss", f"Yes {cfg.user_title}?"),
+                daemon=True,
+            ).start()
+            QTimer.singleShot(350, lambda: self._greet_and_listen(greet))
         else:
             self.add_message("err", "Walang naka-setup na AI provider sa .env file.")
 
@@ -539,16 +555,27 @@ class ChatPanel(QWidget):
         self._inp.clear()
         self.send_text(text)
 
-    def _speak(self, text: str) -> None:
-        if self.tts_enabled and text.strip():
+    def _greet_and_listen(self, greet_text: str) -> None:
+        if self.tts_enabled:
+            self._speak(greet_text, listen_after=True)
+        else:
+            self.toggle_listen()
+
+    def _speak(self, text: str, clip_name: str = "", listen_after: bool = False) -> None:
+        self._listen_after_speak = listen_after
+        if self.tts_enabled and (text.strip() or clip_name):
             self._set_state("speaking")
-            self._speak_worker = _SpeakWorker(self.speaker, text)
+            self._speak_worker = _SpeakWorker(self.speaker, text=text, clip_name=clip_name)
             self._speak_worker.level.connect(self.audio_level.emit)
             self._speak_worker.done.connect(self._on_speak_done)
             self._speak_worker.start()
         else:
-            self._set_state("speaking")
-            QTimer.singleShot(1100, self._on_speak_done)
+            if listen_after:
+                self._listen_after_speak = False
+                self.toggle_listen()
+            else:
+                self._set_state("speaking")
+                QTimer.singleShot(1100, self._on_speak_done)
 
     def send_text(self, text: str) -> None:
         if not text or (self._worker and self._worker.isRunning()) or (
@@ -733,6 +760,10 @@ class ChatPanel(QWidget):
         self._speak(clean_text)
 
     def _on_speak_done(self) -> None:
+        if self._listen_after_speak:
+            self._listen_after_speak = False
+            self.toggle_listen()
+            return
         if (
             not (self._listen_worker and self._listen_worker.isRunning())
             and not (self._worker and self._worker.isRunning())
@@ -752,13 +783,18 @@ class ChatPanel(QWidget):
         self._set_state("idle")
 
     def trigger_hotkey_listen(self) -> None:
-        """Called when the global hotkey (e.g. Alt+N) is pressed."""
+        """Called when the global hotkey (Alt+C) or tray Listen is pressed."""
         if self._listen_worker and self._listen_worker.isRunning():
             self._listen_worker.stop_recording()
             return
-        if self.cfg.sfx_enabled:
-            play_wake_chime(blocking=False)
-        self.toggle_listen()
+        if self._speak_worker and self._speak_worker.isRunning():
+            return
+        if self.tts_enabled:
+            self._speak(f"Yes {self.cfg.user_title}?", clip_name="yes_boss", listen_after=True)
+        else:
+            if self.cfg.sfx_enabled:
+                play_wake_chime(blocking=False)
+            self.toggle_listen()
 
     # ---- Voice (STT & TTS controls) ----
     def _toggle_tts(self) -> None:
@@ -891,6 +927,8 @@ class ChatPanel(QWidget):
     def _on_wake_triggered(self, remainder: str) -> None:
         if len(remainder.strip()) >= 3:
             self.send_text(remainder.strip())
+        elif self.tts_enabled:
+            self._speak(f"Yes {self.cfg.user_title}?", clip_name="yes_boss", listen_after=True)
         else:
             self.toggle_listen()
 
