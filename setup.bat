@@ -15,14 +15,14 @@ if errorlevel 1 (
 )
 
 if not exist "%ROOT%.venv\Scripts\python.exe" (
-    echo [2/3] Creating virtual environment (.venv)...
+    echo [2/3] Creating virtual environment .venv...
     python -m venv "%ROOT%.venv"
     if errorlevel 1 (
         echo Failed to create .venv.
         exit /b 1
     )
 ) else (
-    echo [2/3] Virtual environment (.venv) already exists.
+    echo [2/3] Virtual environment .venv already exists.
 )
 
 echo [3/3] Installing dependencies...
