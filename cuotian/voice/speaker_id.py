@@ -19,28 +19,27 @@ from cuotian.config import PROJECT_ROOT
 VOICEPRINT_PATH = PROJECT_ROOT / "cuotian_voiceprint.json"
 
 _GUEST_ON_PHRASES = (
+    "guest mode",
+    "open mic",
+    "group mode",
+    "party mode",
+    "allow guest",
     "kausapin mo din",
     "kausapin mo rin",
-    "kausapin mo yung kaibigan",
-    "kausapin mo ang kaibigan",
-    "kausapin mo tong kaibigan",
-    "kausapin mo itong kaibigan",
     "kausapin mo siya",
-    "guest mode",
-    "allow guest",
-    "may kasama ako",
     "talk to my friend",
 )
 
 _GUEST_OFF_PHRASES = (
+    "solo mode",
+    "focus mode",
+    "voice lock",
+    "lock voice",
+    "ako lang",
     "ako na ulit",
     "ako lang ulit",
-    "solo mode",
-    "tayo na lang ulit",
     "owner only",
     "speaker lock on",
-    "off guest mode",
-    "disable guest mode",
     "exit guest mode",
 )
 
@@ -190,11 +189,10 @@ class VoiceprintStore:
         self._save()
         return True
 
-    def verify_wav(self, wav_bytes: bytes) -> tuple[bool, float]:
-        """Return (is_owner, best_cosine_similarity)."""
+    def verify_audio(self, audio: np.ndarray, sr: int = 16000) -> tuple[bool, float]:
+        """Return (is_owner, best_cosine_similarity) directly from a float32 audio array."""
         if not self._profiles:
             return True, 1.0
-        audio, sr = wav_to_float32(wav_bytes)
         emb = extract_embedding(audio, sr)
         if emb is None:
             return False, 0.0
@@ -207,3 +205,10 @@ class VoiceprintStore:
                 if sim > best:
                     best = sim
         return (best >= self.threshold), best
+
+    def verify_wav(self, wav_bytes: bytes) -> tuple[bool, float]:
+        """Return (is_owner, best_cosine_similarity)."""
+        if not self._profiles:
+            return True, 1.0
+        audio, sr = wav_to_float32(wav_bytes)
+        return self.verify_audio(audio, sr)

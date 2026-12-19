@@ -14,7 +14,7 @@ Works **100% free** using free-tier AI providers with automatic fallback, and ca
   - **Double-clap (👏 👏)** near your mic
   - Press **`Alt+C`** from any app (global push-to-talk hotkey)
 - ⚡ **Instant Vocal Shortcuts (Codewords)**: custom Tony Stark–style triggers in `shortcuts.json` (0ms AI latency, supports multi-step routines like *"activate mark 42"*, *"drop my needle"*, *"clip that"*)
-- 🔒 **Speaker Lock + 👥 Guest Mode**: enroll your voice (supports both laptop built-in mic and headset!) so Cuotian ignores background voices, and say *"kausapin mo din tong kaibigan ko"* to temporarily allow a friend
+- 🔒 **Speaker Lock + 👥 Guest Mode**: enroll your voice (supports both laptop built-in mic and headset!) so Cuotian ignores background voices — say **"guest mode"** to allow others, and **"solo mode"** (or **"focus mode"**) to lock back to your voice only
 - 👁️ **On-Demand Screen Vision**: say *"tingnan mo 'tong error sa screen ko"* — only takes a screenshot when explicitly asked, analyzed via Gemini Vision
 - 💾 **Long-Term Memory**: remembers your preferences, tech stack, and notes locally in `cuotian_memory.json` (gitignored)
 - 🎛️ **PC Controls, Media, Reminders & System Tray**: open apps, search Google, control volume & Spotify/YouTube playback, check battery/RAM/disk, set spoken timers/reminders, hide to system tray, and optional **Start with Windows**
@@ -66,7 +66,10 @@ Adding two (e.g. **Gemini + Groq**) enables automatic fallback and ultra-fast Wh
 | **Anthropic** | Paid (pay-as-you-go) | https://console.anthropic.com/ |
 
 > **Note:** Free-tier limits and model names change over time. Use `/models groq` or `/models gemini` in `--cli` mode to check active models on your account.  
-> **ChatGPT Plus / Claude Pro subscriptions do NOT include API keys** — those are for web/app chat or CLI tools like Claude Code.
+> **ChatGPT Plus / Claude Pro subscriptions do NOT include API keys** — to use them as Cuotian's brain (optional), install their official CLI and log in once:
+> - **Claude Pro/Max**: `npm install -g @anthropic-ai/claude-code` → run `claude` to sign in → switch anytime with `/use claude_cli` or the chat dropdown.
+> - **ChatGPT Plus/Pro**: `npm install -g @openai/codex` → run `codex` to sign in → switch anytime with `/use codex_cli` or the chat dropdown.
+> - Switch back to free auto-switch anytime with `/auto`.
 
 ### Step 4: Run Cuotian
 ```powershell
@@ -109,7 +112,7 @@ Now you can launch Cuotian anytime from anywhere by pressing **`Ctrl + Alt + N`*
 | **Reminders** | *"Paalala mo ako after 10 minutes, mag-break na"* |
 | **Screen Vision** | *"Tingnan mo 'tong error sa screen ko"* *(only captures when asked)* |
 | **Memory** | *"Tandaan mo, favorite stack ko ay Python at Next.js"*, *"Anong tanda mo sa akin?"* |
-| **Guest Mode** | *"Cuotian, kausapin mo din tong kaibigan ko"* / *"Ako na ulit"* |
+| **Guest / Solo Mode** | *"Guest mode"* (allow others) / *"Solo mode"* or *"Focus mode"* (your voice only) |
 | **Coding Agent** | *"Ipasa mo kay Claude sa project na my-app, ayusin ang login bug"* → confirm with **"go / oo"** |
 | **Free Coding** | *"Ikaw na lang gumawa ng simpleng Python script"* *(handled by Cuotian's free brain)* |
 
@@ -140,7 +143,7 @@ Default shortcuts included:
 ## 🔒 Speaker Lock (Multi-Mic Voiceprint)
 1. Right-click the orb → **🎙️ Enroll My Voice (mic/headset)** and speak naturally for 3–5 seconds.
 2. If you also use a headset, put it on and click **Enroll My Voice** again — Cuotian stores multiple mic profiles locally in `cuotian_voiceprint.json` so it recognizes you on both laptop mic and headset.
-3. While **Speaker Lock** is ON, background voices are ignored. Say **"kausapin mo din tong kaibigan ko"** to turn on **Guest Mode** (auto-reverts after 5 minutes, or say **"ako na ulit"**).
+3. While **Speaker Lock** is ON, background voices are ignored. Say **"guest mode"** (or **"open mic"**) to allow others, and **"solo mode"** (or **"focus mode"** / **"voice lock"**) to switch back to your voice only (also auto-reverts after 5 minutes).
 
 ---
 

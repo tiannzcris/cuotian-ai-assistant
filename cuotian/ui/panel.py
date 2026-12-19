@@ -292,6 +292,7 @@ class ChatPanel(QWidget):
             model_size=cfg.wake_model,
             speech_threshold=cfg.mic_sensitivity,
             clap_wake=cfg.clap_wake,
+            speaker_verify=self._verify_wake_speaker,
             on_wake=lambda rem: self._wake_triggered.emit(rem),
         )
 
@@ -328,7 +329,7 @@ class ChatPanel(QWidget):
 
         self._prov = QComboBox()
         self._prov.addItem("Auto", "auto")
-        for name in brain.provider_names:
+        for name in brain.all_provider_names:
             self._prov.addItem(name, name)
         self._prov.currentIndexChanged.connect(self._on_provider_changed)
         self._prov.setStyleSheet(
@@ -458,6 +459,12 @@ class ChatPanel(QWidget):
                 greet,
                 " → ".join(brain.provider_names) + wake_hint,
             )
+            if self.speaker_lock and not self.voiceprint.has_voiceprint:
+                self.add_message(
+                    "bot",
+                    "🔒 Naka-default ON ang Speaker Lock. Right-click orb → **🎙️ Enroll My Voice** para ikaw lang ang pakinggan!",
+                    "tip",
+                )
             threading.Thread(
                 target=self.speaker.preload_clip,
                 args=("yes_boss", f"Yes {cfg.user_title}?"),
@@ -594,12 +601,62 @@ class ChatPanel(QWidget):
                 self._set_state("speaking")
                 QTimer.singleShot(1100, self._on_speak_done)
 
+    def _verify_wake_speaker(self, audio, sr: int) -> bool:
+        if not self.speaker_lock or self.guest_mode or not self.voiceprint.has_voiceprint:
+            return True
+        ok, _ = self.voiceprint.verify_audio(audio, sr)
+        return ok
+
+    def _select_provider(self, name: str) -> None:
+        idx = self._prov.findData(name)
+        if idx >= 0:
+            self._prov.setCurrentIndex(idx)
+        else:
+            self.brain.forced = None if name == "auto" else name
+
     def send_text(self, text: str) -> None:
         if not text or (self._worker and self._worker.isRunning()) or (
             self._coding_worker and self._coding_worker.isRunning()
         ):
             return
         self.speaker.stop()
+
+        # Quick slash commands inside the orb chat panel (/use, /auto, /providers)
+        if text.startswith("/"):
+            cmd, _, arg = text.partition(" ")
+            cmd = cmd.lower()
+            arg = arg.strip().lower()
+            if cmd == "/auto":
+                self.add_message("me", text)
+                self._select_provider("auto")
+                self.add_message("bot", "🔁 Balik sa **Auto-switch** mode.", "providers")
+                return
+            if cmd == "/use":
+                self.add_message("me", text)
+                if arg in self.brain.all_provider_names:
+                    self._select_provider(arg)
+                    self.add_message("bot", f"🧠 Lumipat na kay **{arg}**.", "provider switched")
+                elif arg == "claude_cli":
+                    self.add_message(
+                        "err",
+                        "Hindi pa naka-install ang Claude Code CLI. I-run muna sa terminal:\n"
+                        "`npm install -g @anthropic-ai/claude-code` tapos i-run ang `claude` para mag-login sa Claude subscription mo.",
+                    )
+                elif arg == "codex_cli":
+                    self.add_message(
+                        "err",
+                        "Hindi pa naka-install ang Codex CLI. I-run muna sa terminal:\n"
+                        "`npm install -g @openai/codex` tapos i-run ang `codex` para mag-login sa ChatGPT subscription mo.",
+                    )
+                else:
+                    avail = ", ".join(self.brain.all_provider_names)
+                    self.add_message("err", f"Hindi available: `{arg}`. Pagpipilian: {avail}")
+                return
+            if cmd == "/providers":
+                self.add_message("me", text)
+                lines = [f"• **{n}** (`{m}`) — {st}" for n, m, st in self.brain.status()]
+                self.add_message("bot", "\n".join(lines), "providers")
+                return
 
         # Check pending Claude Code / Codex confirmation first
         if self._pending_coding is not None:
@@ -858,7 +915,7 @@ class ChatPanel(QWidget):
         self.add_message(
             "bot",
             f"🔒 Hindi ko boses mo ang narinig (match {int(score * 100)}%). "
-            'Sabihin ang *"kausapin mo din tong kaibigan ko"* para sa Guest Mode.',
+            'Sabihin ang **"guest mode"** para makinig sa iba.',
             "speaker lock",
         )
 

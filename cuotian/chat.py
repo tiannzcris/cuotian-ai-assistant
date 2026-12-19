@@ -128,11 +128,11 @@ def main() -> None:
                         console.print(f"[red]{e}[/red]")
             elif cmd == "/use":
                 arg = arg.strip().lower()
-                if arg in brain.provider_names:
+                if arg in brain.all_provider_names:
                     brain.forced = arg
                     console.print(f"[green]Gagamitin lang ang {arg}.[/green]")
                 else:
-                    console.print(f"[red]Hindi available: {arg}. Pagpipilian: {', '.join(brain.provider_names)}[/red]")
+                    console.print(f"[red]Hindi available: {arg}. Pagpipilian: {', '.join(brain.all_provider_names)}[/red]")
             elif cmd == "/auto":
                 brain.forced = None
                 console.print("[green]Auto-switch ON.[/green]")

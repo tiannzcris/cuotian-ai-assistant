@@ -31,6 +31,8 @@ class ProviderSettings:
 
     @property
     def enabled(self) -> bool:
+        if self.name in ("claude_cli", "codex_cli"):
+            return True
         return bool(self.api_key)
 
 
@@ -78,7 +80,7 @@ class Settings:
     provider_order: list[str] = field(
         default_factory=lambda: [
             p.strip().lower()
-            for p in _get("PROVIDER_ORDER", "gemini,groq,openrouter,openai,anthropic").split(",")
+            for p in _get("PROVIDER_ORDER", "groq,gemini,openrouter,openai,anthropic").split(",")
             if p.strip()
         ]
     )

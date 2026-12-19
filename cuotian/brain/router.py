@@ -27,6 +27,12 @@ def _build(name: str, api_key: str, model: str, timeout: int) -> Provider:
     if name == "anthropic":
         from cuotian.brain.anthropic_provider import AnthropicProvider
         return AnthropicProvider(api_key, model, timeout)
+    if name == "claude_cli":
+        from cuotian.brain.cli_provider import ClaudeCLIProvider
+        return ClaudeCLIProvider(api_key, model, timeout)
+    if name == "codex_cli":
+        from cuotian.brain.cli_provider import CodexCLIProvider
+        return CodexCLIProvider(api_key, model, timeout)
     raise ValueError(f"Unknown provider: {name}")
 
 
@@ -64,10 +70,25 @@ class Brain:
             except Exception as e:  # missing package, bad config...
                 self.load_errors.append(f"{name}: {e}")
 
+        # Auto-discover optional subscription CLIs (available via /use claude_cli or dropdown,
+        # NOT added to auto-fallback unless the user puts them in PROVIDER_ORDER)
+        self.optional_providers: dict[str, Provider] = {}
+        for cli_name in ("claude_cli", "codex_cli"):
+            if cli_name in self.provider_names:
+                continue
+            try:
+                self.optional_providers[cli_name] = _build(cli_name, "", cli_name, max(90, settings.request_timeout))
+            except Exception:
+                pass
+
     # ---- info helpers ----
     @property
     def provider_names(self) -> list[str]:
         return [p.name for p in self.providers]
+
+    @property
+    def all_provider_names(self) -> list[str]:
+        return self.provider_names + list(self.optional_providers.keys())
 
     def status(self) -> list[tuple[str, str, str]]:
         now = time.time()
@@ -77,6 +98,9 @@ class Brain:
             state = f"cooldown {int(left)}s" if left > 0 else "ready"
             if self.forced == p.name:
                 state += " (forced)"
+            rows.append((p.name, p.model, state))
+        for p in self.optional_providers.values():
+            state = "subscription CLI (forced)" if self.forced == p.name else "subscription CLI (use /use)"
             rows.append((p.name, p.model, state))
         return rows
 
@@ -99,7 +123,10 @@ class Brain:
 
         candidates = self.providers
         if self.forced:
-            candidates = [p for p in self.providers if p.name == self.forced] or self.providers
+            if self.forced in self.optional_providers:
+                candidates = [self.optional_providers[self.forced]]
+            else:
+                candidates = [p for p in self.providers if p.name == self.forced] or self.providers
 
         errors: list[str] = []
         now = time.time()

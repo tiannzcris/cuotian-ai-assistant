@@ -149,6 +149,7 @@ class WakeWordListener:
         on_status: Callable[[str], None] | None = None,
         speech_threshold: float = 0.005,
         clap_wake: bool = True,
+        speaker_verify: Callable[[np.ndarray, int], bool] | None = None,
     ):
         self.wake_word = wake_word
         self.model_size = model_size
@@ -157,6 +158,7 @@ class WakeWordListener:
         self.base_threshold = max(0.002, speech_threshold)
         self.speech_threshold = self.base_threshold
         self.clap_wake = clap_wake
+        self.speaker_verify = speaker_verify
 
         self._stop = threading.Event()
         self._paused = threading.Event()
@@ -260,6 +262,9 @@ class WakeWordListener:
 
             matched, remainder = extract_wake_command(text, self.wake_word)
             if matched and not self._paused.is_set() and not self._stop.is_set():
+                # Enforce Speaker Lock on wake word too (unless Guest Mode is active)
+                if self.speaker_verify and not self.speaker_verify(audio, SAMPLE_RATE):
+                    continue
                 self.pause()
                 play_wake_chime()
                 if self.on_wake:
